@@ -1,0 +1,123 @@
+import { Link } from 'react-router'
+import { Check, ChevronRight } from 'lucide-react'
+
+import { useAuth } from '@/hooks/use-auth'
+import { getFirstName } from '@/lib/user'
+
+type Step = {
+  title: string
+  description: string
+  done: boolean
+  // Page to open for this step. Those pages still use sample data, so they are labeled "Preview".
+  to?: string
+}
+
+const STEPS: Step[] = [
+  {
+    title: 'Create your account',
+    description: 'You’re signed in and ready to go.',
+    done: true,
+  },
+  {
+    title: 'Set up your team',
+    description: 'A workspace is your company or team. Invite teammates and give them a role.',
+    done: false,
+    to: '/team',
+  },
+  {
+    title: 'Add your first monitor',
+    description: 'Paste a website or API URL and PingBoard starts checking it.',
+    done: false,
+    to: '/monitors',
+  },
+  {
+    title: 'Connect GitHub',
+    description: 'Link a repository so incidents point to the deploy that came right before them.',
+    done: false,
+    to: '/deploys',
+  },
+  {
+    title: 'Publish a status page',
+    description: 'Share live status and uptime with your users.',
+    done: false,
+    to: '/status-pages',
+  },
+]
+
+const DashboardPage = () => {
+  const { user } = useAuth()
+
+  if (!user) return null
+
+  const completed = STEPS.filter((step) => step.done).length
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-semibold tracking-tight">Welcome, {getFirstName(user.fullName)}</h1>
+        <p className="mt-2 text-muted-foreground">Here’s how to get PingBoard watching your sites.</p>
+      </div>
+
+      {/* Getting started */}
+      <section aria-labelledby="getting-started" className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
+          <h2 id="getting-started" className="font-semibold">
+            Getting started
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {completed} of {STEPS.length} done
+          </p>
+        </div>
+
+        <ol className="divide-y divide-border">
+          {STEPS.map((step, index) => {
+            const content = (
+              <>
+                <span
+                  aria-hidden
+                  className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+                    step.done ? 'bg-up text-white' : 'border border-border text-muted-foreground'
+                  }`}
+                >
+                  {step.done ? <Check className="size-3.5" /> : index + 1}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <p className={`text-sm font-medium ${step.done ? 'text-muted-foreground line-through' : ''}`}>
+                    {step.title}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{step.description}</p>
+                </div>
+
+                {step.to && (
+                  <span className="mt-0.5 flex shrink-0 items-center gap-2 text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">Preview</span>
+                    <ChevronRight aria-hidden className="size-4" />
+                  </span>
+                )}
+              </>
+            )
+
+            return (
+              <li key={step.title}>
+                {step.to ? (
+                  <Link
+                    to={step.to}
+                    className="flex items-start gap-4 px-5 py-4 transition-colors hover:bg-muted/50 sm:px-6"
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <div className="flex items-start gap-4 px-5 py-4 sm:px-6">{content}</div>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+    </div>
+  )
+}
+
+export default DashboardPage

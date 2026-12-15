@@ -1,0 +1,42 @@
+using System.ComponentModel.DataAnnotations;
+using DataAccess.Enums;
+
+namespace DataAccess.Entities
+{
+    public class Workspace
+    {
+        [Required]
+        [Key]
+        public Guid Id { get; set; }
+
+        [Required]
+        [MaxLength(200)]
+        public string? Name { get; set; }
+
+        [Required]
+        public Guid PlanId { get; set; }
+
+        [MaxLength(100)]
+        public string? StripeCustomerId { get; set; }
+
+        [MaxLength(100)]
+        public string? StripeSubscriptionId { get; set; }
+
+        [Required]
+        public SubscriptionStatus SubscriptionStatus { get; set; }
+
+        public DateTime? CurrentPeriodEnd { get; set; }
+
+        [Required]
+        public DateTime CreatedAt { get; set; }
+
+        public Plan? Plan { get; set; }
+        public ICollection<WorkspaceMember> Members { get; set; } = new List<WorkspaceMember>();
+        public ICollection<Invitation> Invitations { get; set; } = new List<Invitation>();
+        public ICollection<UptimeMonitor> Monitors { get; set; } = new List<UptimeMonitor>();
+        public ICollection<GitHubRepository> GitHubRepositories { get; set; } = new List<GitHubRepository>();
+        public ICollection<AlertChannel> AlertChannels { get; set; } = new List<AlertChannel>();
+        public ICollection<StatusPage> StatusPages { get; set; } = new List<StatusPage>();
+        public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
+    }
+}

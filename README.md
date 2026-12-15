@@ -1,0 +1,88 @@
+# PingBoard
+
+Uptime monitoring with **deploy-aware incidents**.
+
+PingBoard checks your websites and APIs on a schedule. When one goes down it opens an incident, sends alerts, and links the incident to the GitHub deploy that most likely caused it, for example _"API went down 3 minutes after commit a1b2c3d by Angel: 'update auth middleware'"_.
+
+It is a multi-tenant SaaS: users sign up, create a workspace (their company), and everything they add lives inside that workspace.
+
+> This is a portfolio project. The backend is built step by step; see [Project status](#project-status) for what works today.
+
+## Tech stack
+
+| Part     | Stack                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------- |
+| Backend  | ASP.NET Core Web API (.NET 10), EF Core, PostgreSQL (Npgsql), JWT auth                      |
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, Axios, Recharts |
+| Database | PostgreSQL 17 in Docker                                                                     |
+| Planned  | SignalR live updates, background monitor worker, GitHub webhooks, Stripe billing            |
+
+## Repository layout
+
+```
+pingboard/
+├── docker-compose.yml     # PostgreSQL (+ optional API container)
+├── pingboard-backend/     # ASP.NET Core API       -> see pingboard-backend/README.md
+└── pingboard-frontend/    # React app              -> see pingboard-frontend/README.md
+```
+
+## Project status
+
+| Area                                                        | Status                                  |
+| ----------------------------------------------------------- | --------------------------------------- |
+| Database model and initial migration (all entities)         | Done                                    |
+| Auth: register, login, refresh, logout (JWT + refresh tokens) | Done                                  |
+| Users: profile, change password, delete account             | Done                                    |
+| Frontend: homepage, login, register, dashboard, account, dark mode | Done, connected to the API       |
+| Frontend: Monitors, Incidents, Deploys, Status pages, Team  | Preview with sample data (not connected) |
+| Workspaces and membership                                   | Next                                    |
+| Monitors, worker, incidents, alerts, GitHub deploys, status page, billing | Planned                   |
+
+## Quick start
+
+You need the **.NET 10 SDK**, **Node.js** (v24 was used), **Docker**, and the EF Core CLI (`dotnet tool install --global dotnet-ef`).
+
+**1. Start PostgreSQL** (from the repo root)
+
+```bash
+docker compose up -d postgres
+```
+
+It listens on host port **5433** (database and user `pingboard`), so it won't clash with a local PostgreSQL on 5432.
+
+**2. Create the database tables** (from `pingboard-backend/`). The API does not apply migrations on startup.
+
+```bash
+dotnet ef database update -p DataAccess -s API
+```
+
+**3. Run the API** (from `pingboard-backend/`)
+
+```bash
+dotnet run --project API
+```
+
+The API is at `http://localhost:5052`, and Swagger UI at `http://localhost:5052/swagger` (Development only).
+
+**4. Run the frontend** (from `pingboard-frontend/`)
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL Vite prints (normally `http://localhost:5173`). The dev server proxies `/api` to the API on port 5052, so no extra setup is needed.
+
+### Running everything in Docker
+
+```bash
+docker compose up -d --build
+```
+
+This starts PostgreSQL and the API (`http://localhost:5052`). Run the migration command from step 2 once against the running database. If you want to run the API from Visual Studio instead, stop the container first (`docker compose stop api`), because both use port 5052.
+
+## Documentation
+
+- [`pingboard-backend/README.md`](pingboard-backend/README.md): architecture, API endpoints, configuration, commands.
+- [`pingboard-frontend/README.md`](pingboard-frontend/README.md): structure, routes, conventions, commands.
+- `CLAUDE.md` files in each folder hold the detailed design notes and rules used while building the project.

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="API/API.csproj" />
+  <Project Path="DataAccess/DataAccess.csproj" Id="3a794e6d-0271-47d0-a030-7b874c5a2fe6" />
+</Solution>

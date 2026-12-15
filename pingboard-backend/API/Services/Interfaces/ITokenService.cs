@@ -1,0 +1,16 @@
+using DataAccess.Entities;
+
+namespace API.Services.Interfaces
+{
+    public interface ITokenService
+    {
+        // Creates a signed JWT access token for the user and tells when it expires (UTC).
+        (string Token, DateTime ExpiresAt) CreateAccessToken(User user);
+
+        // Creates a new random refresh token. Only its hash (see HashToken) is stored in the database.
+        string GenerateRefreshToken();
+
+        // SHA-256 hash (hex) of a refresh token, used to store and look up tokens without keeping the real value.
+        string HashToken(string token);
+    }
+}

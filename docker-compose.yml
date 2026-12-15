@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: pingboard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pingboard
+      POSTGRES_USER: pingboard
+      POSTGRES_PASSWORD: pingboard_dev_password   # local development only
+    ports:
+      # Host port 5433 -> container port 5432 (5433 so it doesn't clash with a local PostgreSQL on 5432).
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pingboard -d pingboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./pingboard-backend
+      dockerfile: Dockerfile
+    container_name: pingboard-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Development so Swagger is available at http://localhost:5052/swagger
+      ASPNETCORE_ENVIRONMENT: Development
+      # Inside the compose network the database host is the service name "postgres" on its normal port.
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=pingboard;Username=pingboard;Password=pingboard_dev_password"
+    ports:
+      - "5052:8080"
+
+volumes:
+  postgres_data:
