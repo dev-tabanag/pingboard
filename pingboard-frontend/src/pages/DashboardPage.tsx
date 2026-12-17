@@ -2,14 +2,17 @@ import { Link } from 'react-router'
 import { Check, ChevronRight } from 'lucide-react'
 
 import { useAuth } from '@/hooks/use-auth'
+import { useWorkspace } from '@/hooks/use-workspace'
 import { getFirstName } from '@/lib/user'
 
 type Step = {
   title: string
   description: string
   done: boolean
-  // Page to open for this step. Those pages still use sample data, so they are labeled "Preview".
+  // Page to open for this step.
   to?: string
+  // True while that page still runs on sample data.
+  preview?: boolean
 }
 
 const STEPS: Step[] = [
@@ -19,8 +22,13 @@ const STEPS: Step[] = [
     done: true,
   },
   {
-    title: 'Set up your team',
-    description: 'A workspace is your company or team. Invite teammates and give them a role.',
+    title: 'Create your workspace',
+    description: 'Everything you monitor lives inside it.',
+    done: true,
+  },
+  {
+    title: 'Invite your team',
+    description: 'Add teammates to your workspace and give them a role.',
     done: false,
     to: '/team',
   },
@@ -29,25 +37,29 @@ const STEPS: Step[] = [
     description: 'Paste a website or API URL and PingBoard starts checking it.',
     done: false,
     to: '/monitors',
+    preview: true,
   },
   {
     title: 'Connect GitHub',
     description: 'Link a repository so incidents point to the deploy that came right before them.',
     done: false,
     to: '/deploys',
+    preview: true,
   },
   {
     title: 'Publish a status page',
     description: 'Share live status and uptime with your users.',
     done: false,
     to: '/status-pages',
+    preview: true,
   },
 ]
 
 const DashboardPage = () => {
   const { user } = useAuth()
+  const { activeWorkspace } = useWorkspace()
 
-  if (!user) return null
+  if (!user || !activeWorkspace) return null
 
   const completed = STEPS.filter((step) => step.done).length
 
@@ -56,7 +68,7 @@ const DashboardPage = () => {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">Welcome, {getFirstName(user.fullName)}</h1>
-        <p className="mt-2 text-muted-foreground">Here’s how to get PingBoard watching your sites.</p>
+        <p className="mt-2 text-muted-foreground">Here’s how to get {activeWorkspace.name} watching your sites.</p>
       </div>
 
       {/* Getting started */}
@@ -92,7 +104,7 @@ const DashboardPage = () => {
 
                 {step.to && (
                   <span className="mt-0.5 flex shrink-0 items-center gap-2 text-muted-foreground">
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">Preview</span>
+                    {step.preview && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">Preview</span>}
                     <ChevronRight aria-hidden className="size-4" />
                   </span>
                 )}

@@ -1,8 +1,8 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 type ResponseChartProps = {
-  // Response time in ms, one point per hour for the last 24 hours (oldest first).
-  series: number[]
+  // Response time in ms, one point per hour for the last 24 hours (oldest first). Null for an hour with no data.
+  series: (number | null)[]
 }
 
 const hourLabel = (index: number, length: number) => {
@@ -57,7 +57,8 @@ const ResponseChart = ({ series }: ResponseChartProps) => {
             stroke="var(--foreground)"
             strokeWidth={1.75}
             fill="url(#responseFill)"
-            dot={false}
+            // With only a point or two there is no line to draw, so show the points themselves.
+            dot={series.filter((ms) => ms !== null).length < 3 ? { r: 3, fill: 'var(--foreground)' } : false}
             activeDot={{ r: 4, fill: 'var(--foreground)', stroke: 'var(--background)', strokeWidth: 2 }}
           />
         </AreaChart>

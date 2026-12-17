@@ -31,7 +31,8 @@ pingboard/
     │   ├── Models/                 # Request/response models (what the API accepts and returns)
     │   ├── Services/               # Business logic (implementations)
     │   │   └── Interfaces/         # Service interfaces (IUserService, ...)
-    │   ├── Settings/               # Options classes bound from appsettings (JwtSettings)
+    │   ├── Settings/               # Options classes bound from appsettings (JwtSettings, SmtpSettings, FrontendSettings)
+    │   ├── EmailTemplates/         # EmailLayout (shared look) + one builder per email (invitation, member removed)
     │   ├── Utilities/              # ServiceResult/ServiceError, extensions, helpers
     │   ├── Workers/                # Background monitor checker (not created yet)
     │   └── Program.cs
@@ -40,21 +41,19 @@ pingboard/
         ├── Enums/
         ├── Configurations/         # IEntityTypeConfiguration<T> classes
         ├── Constants/              # PlanIds (seeded plan GUIDs)
-        ├── Exceptions/             # DuplicateEmailException
         ├── Migrations/
-        ├── Repositories/           # Repository implementations
-        │   └── Interfaces/         # Repository interfaces (IUserRepository, ...)
         └── ApplicationDbContext.cs
 ```
 
 ## Architecture rules
 - Controllers are thin: validate input, call a service, return a response model. No EF Core queries in controllers.
-- Flow: Controller -> Service (`API/Services`, interface in `API/Services/Interfaces`) -> Repository (`DataAccess/Repositories`, interface in `DataAccess/Repositories/Interfaces`) -> `ApplicationDbContext`. Services never use the DbContext directly.
+- Flow: Controller -> Service (`API/Services`, interface in `API/Services/Interfaces`) -> `ApplicationDbContext`. Services query the DbContext directly; there are no repositories.
+- **`DataAccess` holds only the database definition:** entities, enums, entity configurations, seed constants (`PlanIds`), migrations and `ApplicationDbContext`. No queries, business logic or helpers go there; they belong in `API/Services` (or `API/Utilities` for shared helpers).
 - Every interface lives in an `Interfaces` folder next to its implementations.
-- Never return entity classes from the API. Always map to response models in `API/Models` (e.g. `UserResponse.FromEntity`).
+- Never return entity classes from the API. Always map to response models in `API/Models` (e.g. `UserResponseModel.FromEntity`).
 - Request models use data annotations (`[Required]`, `[StringLength]`, ...). `[ApiController]` returns 400 automatically.
 - Expected failures (wrong password, not found, conflict, ...) are **returned, not thrown**: services return `ServiceResult` / `ServiceResult<T>` (`Ok(...)` or `Fail(ServiceError.NotFound(...))`, in `API/Utilities`). Controllers inherit `ApiControllerBase` and turn a failed result into a ProblemDetails response with `ErrorResponse(result.Error!)`. Reason: a thrown exception makes the Visual Studio debugger pause on every failed login. Only real bugs/outages throw; they become a 500 via `UseExceptionHandler`.
-- Repositories add/change entities but do not save; the service calls `SaveChangesAsync` once so related changes are saved together (all repositories share one scoped DbContext).
+- A service changes entities and calls `SaveChangesAsync` once at the end, so related changes are saved together (the DbContext is scoped per request). Shared helpers that change entities without saving live in `API/Utilities` (e.g. `RevokeAllActiveRefreshTokensAsync`).
 - Use `TimeProvider` (not `DateTime.UtcNow`) for the current time in services.
 - **Multi-tenancy:** every workspace-owned query must filter by `WorkspaceId`. A user must never see another workspace's data. Verify membership via `WorkspaceMembers`.
 - Use async/await for all I/O.
@@ -119,6 +118,34 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - Changing the email marks it unverified. Deleting an account is refused (409) while the user is the only Owner of a workspace.
 - Email verification and password reset (`UserToken`) are not built yet.
 
+## Team API
+- Members (`/api/workspaces/{id}/members`): list (any member), change role (Owner only, Admin or Member), remove (`DELETE .../{userId}`): Owner removes anyone except the Owner, Admin removes Members, anyone except the Owner can remove themselves (leave). The Owner's role and membership can't change.
+- Invitations (`/api/workspaces/{id}/invitations`, Owner or Admin): create, list pending, revoke. Owner can invite Admin or Member, Admin only Member. Token = 32 random bytes (Base64Url), only its SHA-256 hash is stored, valid 7 days, single use. Inviting the same email again replaces the old invitation (this is "resend"). Members + open invitations must stay within the plan's `MaxMembers` (409 otherwise); it is checked again on accept.
+- `POST /api/invitations/lookup` (anonymous) tells the accept page who invited the person; `POST /api/invitations/accept` (signed in) joins the workspace. The signed-in account's email must equal the invited email (403 otherwise). The token goes in the request body, never the URL path/query of an API call.
+- The invitation is saved first, then the email is sent through `IEmailSender` (`SmtpEmailSender`, MailKit, STARTTLS). If sending fails or SMTP is not configured, the response has `emailSent: false` and the readable `inviteLink`, and the app shows the link to copy. SMTP failures are logged, not thrown.
+- Removing a member (someone else removes them) emails that person "You were removed from <workspace>" (`MemberRemovedEmailTemplate`, with who removed them and their email). Leaving on your own sends nothing. The removal is saved first; a failed email is logged and never undoes it.
+- Emails share one layout, `EmailTemplates/EmailLayout` (light/dark, mobile-friendly, all text HTML-encoded); a new email is a new small template that fills `EmailContent`.
+- Email settings: `Smtp` (Host, Port, FromName in appsettings.json; `Username`/`Password` only in user-secrets or `Smtp__*` env vars, never in a file in the repo) and `Frontend:BaseUrl` (links in emails).
+
+## Monitors API
+- `/api/workspaces/{id}/monitors`: list and get (any member), create / `PUT {monitorId}` (replaces every field) / `DELETE` / `POST {monitorId}/pause` / `POST {monitorId}/resume` (Owner or Admin; Member gets 403, non-member 404). Every query also filters by `WorkspaceId`, so a monitor id from another workspace is 404.
+- New monitors are active with status `Unknown` and `NextCheckAt = now`. Resuming sets `NextCheckAt = now`; shortening the interval pulls `NextCheckAt` forward. Delete cascades check results, incidents and stats.
+- Validation lives in the service plus `Utilities/MonitorInputValidator`: http/https only, no `user:pass@` in the URL, name required, expected status 100-599, timeout 1-60 and not longer than the interval, body only with POST, at most 20 headers (valid names, no CR/LF, `Host`/`Content-Length`/... refused).
+- SSRF guard: outside Development, internal targets are refused with 400: `localhost`, names without a dot, `.local/.internal/.lan/...`, and IPs in private, loopback, link-local (cloud metadata), CGNAT and reserved ranges, IPv4-mapped IPv6 and decimal forms like `http://2130706433`. In Development they are allowed so you can monitor local apps. **The worker (step 5) must check the resolved IP again when it connects**, because a public name can resolve to a private address (DNS rebinding).
+- Plan limits: `MaxMonitors` (409 when reached) and `MinIntervalSeconds` (409 when the interval is shorter). `WorkspaceResponseModel` carries `maxMonitors` and `minIntervalSeconds` so the UI can explain them.
+- Request headers and body are stored as given (headers in jsonb) and returned only to Owners and Admins, because they often hold API tokens. Members get null.
+- Note: `dotnet run` uses `launchSettings.json`, which forces `Development`. To test Production behavior locally use `--no-launch-profile` with `ASPNETCORE_ENVIRONMENT=Production`.
+
+## Monitor worker (built, step 5)
+- `Workers/MonitorWorker` (a `BackgroundService`) polls every `MonitorWorker:PollIntervalSeconds` (default 2), takes only as many due monitors as there are free slots (`MaxConcurrentChecks`, default 20), and runs the checks in parallel. Turn it off with `MonitorWorker:Enabled=false` (useful in tests that create monitors).
+- `IMonitorCheckService.ClaimDueAsync` selects due active monitors with `FOR UPDATE SKIP LOCKED` in a transaction and leases them (`NextCheckAt = now + timeout + 30s`), so several API instances never check the same monitor. A crashed instance's monitors are simply checked again when the lease runs out. `RecordAsync` saves the `CheckResult`, updates `CurrentStatus` / `ConsecutiveFailures` / `LastCheckedAt` and schedules `NextCheckAt`.
+- Status rule: success resets failures and sets Up. A failure increments; Down only at 2 in a row. After the first failure the next check comes after `min(interval, RetryDelaySeconds=30)` to confirm it quickly. `RecordAsync` returns a `MonitorStatusChange`; the worker logs it. **Step 6 hooks in there** (Up -> Down opens an incident, Down -> Up resolves it).
+- `IMonitorChecker` (`MonitorChecker`, singleton, two shared `HttpClient`s: follow redirects or not, max 5): sends the method/headers/body, 'PingBoard-Monitor/1.0' user agent, per-monitor timeout, reads only the headers. Up = status equals `ExpectedStatusCode`. Failures are classified: `Timeout`, `Dns`, `ConnectionRefused`, `Ssl` (certificates are validated), `UnexpectedStatus`, `Blocked`, `Other`, each with a short message.
+- SSRF: the checker does its own connect (`SocketsHttpHandler.ConnectCallback`): it resolves the name, refuses private/internal addresses (`MonitorInputValidator.IsInternalAddress`), then connects to that exact IP, IPv4 first with 5 s per address. Redirect hops go through the same callback. Outside Development a name that resolves to 127.0.0.1 (e.g. `localtest.me`) or a redirect into a private address gives `Blocked`. Development allows internal addresses.
+- `GET .../monitors/{id}/checks?limit=50` (any member): 24 h uptime %, average response, 24 hourly averages for the chart, and the newest checks. `MonitorResponseModel` also carries `lastStatusCode`, `lastResponseTimeMs`, `lastErrorMessage`.
+- `PlanLimits:EnforceMinInterval` (default true; `false` in `appsettings.Development.json`) lets Development use intervals down to 10 s. `PlanLimitSettings.GetMinIntervalSeconds(plan)` is the one place that decides the effective minimum (also reported on the workspace for the UI).
+- Not done yet: the daily job that rolls checks into `MonitorDailyStats` and deletes raw checks past the plan's retention (CheckResults grow until then).
+
 ## Core behavior
 **Monitor worker**
 - Runs continuously. Selects active monitors where `NextCheckAt <= now`.
@@ -175,7 +202,12 @@ Run from repo root:
 - Step 1 done: all entities, `ApplicationDbContext`, `InitialCreate` migration (applied to the Docker Postgres), Dockerfile and docker-compose. Plans Free/Pro/Business are seeded with placeholder limits and prices.
 - Swagger UI is set up (Swashbuckle UI over the built-in .NET OpenAPI document).
 - Step 2 done: JWT auth (register, login, refresh, logout) and Users CRUD. Tested end to end against Postgres. `WeatherForecastController` is still the template sample and can be deleted.
-- Next: step 3, workspaces + membership check.
+- Step 3 done: workspaces (`/api/workspaces`: list, get, create, rename, delete) and the membership check. `IWorkspaceAccessService.GetMembershipAsync(userId, workspaceId, minimumRole)` is the reusable check: not a member = 404, too low a role = 403. Creating a workspace puts it on the Free plan and makes the creator its Owner. Rename needs Admin or higher, delete needs Owner. Tested end to end with two users (tenant isolation, Member role gets 403, delete cascades). Repositories were removed afterwards: `UserService`, `AuthService`, `WorkspaceService` and `WorkspaceAccessService` all query `ApplicationDbContext` directly, and `DataAccess` contains only the database definition.
+- Invitations and team management done: members list, change role, remove/leave, email invitations over SMTP (Gmail App Password in user-secrets), accept flow. Tested end to end with real SMTP delivery (invite, replace, lookup, accept as the wrong and right user, single use, role rules, plan limit, tenant isolation).
+- Free plan allows 1 member (placeholder limit), and the limit is enforced again. To skip it for a demo, add `"PlanLimits": { "EnforceMemberLimit": false }` to `appsettings.Development.json` (default is `true`), or upgrade one workspace with: `UPDATE "Workspaces" SET "PlanId"='00000000-0000-0000-0000-000000000002' WHERE "Id"='<workspace id>';`
+- Step 4 done: monitors CRUD with pause/resume, SSRF guard, plan limits and role rules (see Monitors API). Tested end to end in Production and Development mode (all internal URL forms, limits, roles, tenant isolation, secrets hidden from Members) and in a real browser on the frontend. Nothing checks the monitors yet.
+- Step 5 done: the monitor worker (see Monitor worker). Tested end to end against real Postgres with a controllable local target and real sites: Up/Down, the 2-failures rule, recovery, every error type, redirects, POST body and headers, pause/resume, two API instances at once (no double checks), SSRF protection in Production mode (including a public name that resolves to 127.0.0.1 and a redirect into loopback), and in a real browser.
+- Next: step 6, incidents (open on Up -> Down, resolve on Down -> Up, link the suspected deploy later).
 
 ## Working preferences
 - Keep responses direct and to the point.

@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from 'react'
 
+import ConfirmDialog from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/use-auth'
+import { useConfirmTarget } from '@/hooks/use-confirm-target'
 import { getErrorMessage } from '@/lib/api-error'
 import { changePassword, deleteMe, updateMe } from '@/services/users'
+import type { ChangePasswordRequest, User } from '@/types/auth'
 
 // Same limits as the backend UpdateUserRequest / ChangePasswordRequest.
 const NAME_MAX_LENGTH = 200
@@ -38,11 +41,11 @@ const AccountPage = () => {
   // Password
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [isChangingPassword, setIsChangingPassword] = useState<boolean>(false)
+  const passwordDialog = useConfirmTarget<ChangePasswordRequest>()
 
   // Delete account
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState<boolean>(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState<boolean>(false)
+  const deleteDialog = useConfirmTarget<User>()
 
   if (!user) return null
 
@@ -65,32 +68,41 @@ const AccountPage = () => {
       .finally(() => setIsSavingProfile(false))
   }
 
+  // Changing the password ends every session, so the person confirms before it happens.
   const handlePasswordSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setPasswordError(null)
-    setIsChangingPassword(true)
 
-    changePassword({
+    passwordDialog.ask({
       currentPassword: String(form.get('currentPassword')),
       newPassword: String(form.get('newPassword')),
     })
+  }
+
+  const handlePasswordConfirm = (request: ChangePasswordRequest) => {
+    setIsChangingPassword(true)
+
+    changePassword(request)
       .then(() => {
         // The backend ends every session when the password changes, so log in again.
         // Signing out sends the user to the login page (see ProtectedRoute) with this message.
         signOut('Password updated. Log in with your new password.')
       })
-      .catch((caught) => setPasswordError(getErrorMessage(caught)))
+      .catch((caught) => {
+        // Most often "current password is incorrect": close the dialog so the form can be corrected.
+        passwordDialog.close()
+        setPasswordError(getErrorMessage(caught))
+      })
       .finally(() => setIsChangingPassword(false))
   }
 
   const handleDelete = () => {
-    setDeleteError(null)
     setIsDeleting(true)
 
     deleteMe()
       .then(() => signOut('Your account was deleted.'))
-      .catch((caught) => setDeleteError(getErrorMessage(caught)))
+      .catch((caught) => deleteDialog.setError(getErrorMessage(caught)))
       .finally(() => setIsDeleting(false))
   }
 
@@ -199,12 +211,8 @@ const AccountPage = () => {
             {passwordError && <ErrorMessage>{passwordError}</ErrorMessage>}
 
             <div>
-              <Button
-                type="submit"
-                disabled={isChangingPassword}
-                className="h-11 rounded-xl px-5 text-base font-medium"
-              >
-                {isChangingPassword ? 'Updating…' : 'Update password'}
+              <Button type="submit" className="h-11 rounded-xl px-5 text-base font-medium">
+                Update password
               </Button>
             </div>
           </form>
@@ -215,46 +223,45 @@ const AccountPage = () => {
           title="Delete account"
           description="Permanently deletes your account. If you are the only owner of a workspace, you’ll need to hand it over first."
         >
-          {deleteError && (
-            <div className="mb-4">
-              <ErrorMessage>{deleteError}</ErrorMessage>
-            </div>
-          )}
-
-          {isConfirmingDelete ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="w-full text-sm font-medium">This can’t be undone. Delete your account?</p>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={isDeleting}
-                onClick={handleDelete}
-                className="h-11 rounded-xl px-5 text-base font-medium"
-              >
-                {isDeleting ? 'Deleting…' : 'Yes, delete my account'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isDeleting}
-                onClick={() => setIsConfirmingDelete(false)}
-                className="h-11 rounded-xl px-5 text-base font-medium"
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => setIsConfirmingDelete(true)}
-              className="h-11 rounded-xl px-5 text-base font-medium"
-            >
-              Delete account
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => deleteDialog.ask(user)}
+            className="h-11 rounded-xl px-5 text-base font-medium"
+          >
+            Delete account
+          </Button>
         </Section>
       </div>
+
+      {/* Confirmations */}
+      {passwordDialog.target && (
+        <ConfirmDialog
+          open={passwordDialog.open}
+          onOpenChange={passwordDialog.onOpenChange}
+          title="Change your password?"
+          description="You’ll be logged out on every device, including this one, and will need to log in again with the new password."
+          confirmLabel="Change password"
+          isPending={isChangingPassword}
+          error={passwordDialog.error}
+          onConfirm={() => handlePasswordConfirm(passwordDialog.target!)}
+        />
+      )}
+
+      {deleteDialog.target && (
+        <ConfirmDialog
+          open={deleteDialog.open}
+          onOpenChange={deleteDialog.onOpenChange}
+          title="Delete your account?"
+          description="This permanently deletes your account and you’ll lose access to every workspace you belong to. It can’t be undone."
+          confirmLabel="Delete account"
+          variant="destructive"
+          requireText={deleteDialog.target.email}
+          isPending={isDeleting}
+          error={deleteDialog.error}
+          onConfirm={handleDelete}
+        />
+      )}
     </div>
   )
 }

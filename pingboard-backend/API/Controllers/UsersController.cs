@@ -21,19 +21,19 @@ namespace API.Controllers
 
         /// <summary>Lists you and the people who share a workspace with you.</summary>
         [HttpGet]
-        [ProducesResponseType(typeof(List<UserResponse>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(List<UserResponseModel>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-        public async Task<ActionResult<List<UserResponse>>> GetAll(CancellationToken cancellationToken)
+        public async Task<ActionResult<List<UserResponseModel>>> GetAll(CancellationToken cancellationToken)
         {
             return await _userService.GetAllAsync(User.GetUserId(), cancellationToken);
         }
 
         /// <summary>Gets the signed-in user.</summary>
         [HttpGet("me")]
-        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(UserResponseModel), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<UserResponse>> GetMe(CancellationToken cancellationToken)
+        public async Task<ActionResult<UserResponseModel>> GetMe(CancellationToken cancellationToken)
         {
             var userId = User.GetUserId();
 
@@ -48,10 +48,10 @@ namespace API.Controllers
 
         /// <summary>Gets a user. Only you and people who share a workspace with you can be found.</summary>
         [HttpGet("{id:guid}")]
-        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(UserResponseModel), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<UserResponse>> GetById(Guid id, CancellationToken cancellationToken)
+        public async Task<ActionResult<UserResponseModel>> GetById(Guid id, CancellationToken cancellationToken)
         {
             var result = await _userService.GetByIdAsync(User.GetUserId(), id, cancellationToken);
             if (!result.IsSuccess)
@@ -64,12 +64,12 @@ namespace API.Controllers
 
         /// <summary>Updates the name and email of the signed-in user.</summary>
         [HttpPut("me")]
-        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(UserResponseModel), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<UserResponse>> UpdateMe(UpdateUserRequest request, CancellationToken cancellationToken)
+        public async Task<ActionResult<UserResponseModel>> UpdateMe(UpdateUserRequestModel request, CancellationToken cancellationToken)
         {
             var result = await _userService.UpdateAsync(User.GetUserId(), request, cancellationToken);
             if (!result.IsSuccess)
@@ -86,7 +86,7 @@ namespace API.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)
+        public async Task<IActionResult> ChangePassword(ChangePasswordRequestModel request, CancellationToken cancellationToken)
         {
             var result = await _userService.ChangePasswordAsync(User.GetUserId(), request, cancellationToken);
             if (!result.IsSuccess)

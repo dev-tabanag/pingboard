@@ -3,9 +3,8 @@ using API.Services;
 using API.Services.Interfaces;
 using API.Settings;
 using API.Utilities;
+using API.Workers;
 using DataAccess;
-using DataAccess.Repositories;
-using DataAccess.Repositories.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -27,14 +26,35 @@ builder.Services.AddOptions<JwtSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
-// Repositories (DataAccess) and services (API).
+// SMTP (for emails) and the web app's address (for links in emails).
+builder.Services.AddOptions<SmtpSettings>().Bind(builder.Configuration.GetSection(SmtpSettings.SectionName));
+builder.Services.AddOptions<FrontendSettings>()
+    .Bind(builder.Configuration.GetSection(FrontendSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddOptions<PlanLimitSettings>().Bind(builder.Configuration.GetSection(PlanLimitSettings.SectionName));
+builder.Services.AddOptions<MonitorWorkerSettings>()
+    .Bind(builder.Configuration.GetSection(MonitorWorkerSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+// Services. They query ApplicationDbContext (DataAccess) directly.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IWorkspaceAccessService, WorkspaceAccessService>();
+builder.Services.AddScoped<IWorkspaceService, WorkspaceService>();
+builder.Services.AddScoped<IWorkspaceMemberService, WorkspaceMemberService>();
+builder.Services.AddScoped<IInvitationService, InvitationService>();
+builder.Services.AddScoped<IMonitorService, MonitorService>();
+builder.Services.AddScoped<IMonitorCheckService, MonitorCheckService>();
+// One checker for the whole app: it owns the shared HTTP clients.
+builder.Services.AddSingleton<IMonitorChecker, MonitorChecker>();
+builder.Services.AddHostedService<MonitorWorker>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
 // Authentication: every request with "Authorization: Bearer <access token>" is checked against these rules.
 var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();

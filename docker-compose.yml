@@ -32,6 +32,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       # Inside the compose network the database host is the service name "postgres" on its normal port.
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=pingboard;Username=pingboard;Password=pingboard_dev_password"
+      # Email (invitations). Set SMTP_USERNAME and SMTP_PASSWORD in your shell or a .env file next to this file;
+      # without them the API still runs but cannot send email. Never commit real values.
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
     ports:
       - "5052:8080"
 

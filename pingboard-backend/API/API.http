@@ -1,6 +1,8 @@
 @API_HostAddress = http://localhost:5052
+@AccessToken = paste-an-access-token-from-/api/auth/login
 
-GET {{API_HostAddress}}/weatherforecast/
+GET {{API_HostAddress}}/api/workspaces
+Authorization: Bearer {{AccessToken}}
 Accept: application/json
 
 ###

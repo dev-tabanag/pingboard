@@ -3,16 +3,20 @@ import { Navigate, Route, Routes } from 'react-router'
 import AppLayout from '@/components/app-layout'
 import GuestRoute from '@/components/guest-route'
 import ProtectedRoute from '@/components/protected-route'
+import RequireWorkspace from '@/components/require-workspace'
 import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import AccountPage from '@/pages/AccountPage'
+import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
 import DashboardPage from '@/pages/DashboardPage'
 import DeploysPage from '@/pages/DeploysPage'
 import HomePage from '@/pages/HomePage'
 import IncidentsPage from '@/pages/IncidentsPage'
+import InvitePage from '@/pages/InvitePage'
 import MonitorsPage from '@/pages/MonitorsPage'
 import StatusPagesPage from '@/pages/StatusPagesPage'
 import TeamPage from '@/pages/TeamPage'
+import WorkspaceSettingsPage from '@/pages/WorkspaceSettingsPage'
 
 // Loaded on demand so the charting library only downloads when a monitor is opened.
 const MonitorDetailPage = lazy(() => import('@/pages/MonitorDetailPage'))
@@ -22,6 +26,9 @@ const App = () => {
     <Routes>
       <Route path="/" element={<HomePage />} />
 
+      {/* Opened from the invitation email. Works signed in or out. */}
+      <Route path="/invite" element={<InvitePage />} />
+
       {/* Signed-out visitors only */}
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
@@ -30,22 +37,29 @@ const App = () => {
 
       {/* Signed-in users only */}
       <Route element={<ProtectedRoute />}>
+        <Route path="/workspaces/new" element={<CreateWorkspacePage />} />
+
         <Route element={<AppLayout />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/monitors" element={<MonitorsPage />} />
-          <Route
-            path="/monitors/:id"
-            element={
-              <Suspense fallback={null}>
-                <MonitorDetailPage />
-              </Suspense>
-            }
-          />
-          <Route path="/incidents" element={<IncidentsPage />} />
-          <Route path="/deploys" element={<DeploysPage />} />
-          <Route path="/status-pages" element={<StatusPagesPage />} />
-          <Route path="/team" element={<TeamPage />} />
           <Route path="/account" element={<AccountPage />} />
+
+          {/* Pages that show workspace data: a user without a workspace is sent to create one first */}
+          <Route element={<RequireWorkspace />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/monitors" element={<MonitorsPage />} />
+            <Route
+              path="/monitors/:id"
+              element={
+                <Suspense fallback={null}>
+                  <MonitorDetailPage />
+                </Suspense>
+              }
+            />
+            <Route path="/incidents" element={<IncidentsPage />} />
+            <Route path="/deploys" element={<DeploysPage />} />
+            <Route path="/status-pages" element={<StatusPagesPage />} />
+            <Route path="/team" element={<TeamPage />} />
+            <Route path="/workspace" element={<WorkspaceSettingsPage />} />
+          </Route>
         </Route>
       </Route>
 
@@ -55,3 +69,4 @@ const App = () => {
 }
 
 export default App
+

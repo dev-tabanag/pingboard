@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Activity, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+import { Activity, Building2, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+
+import WorkspaceSwitcher from '@/components/workspace-switcher'
 
 type NavItem = {
   label: string
@@ -19,7 +21,10 @@ const MAIN_LINKS: NavItem[] = [
 ]
 
 // Pinned to the bottom of the sidebar.
-const SECONDARY_LINKS: NavItem[] = [{ label: 'Account settings', to: '/account', icon: Settings }]
+const SECONDARY_LINKS: NavItem[] = [
+  { label: 'Workspace settings', to: '/workspace', icon: Building2 },
+  { label: 'Account settings', to: '/account', icon: Settings },
+]
 
 const SidebarLink = ({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) => (
   <NavLink
@@ -43,6 +48,8 @@ const SidebarLink = ({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
 const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
   return (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
+      <WorkspaceSwitcher onNavigate={onNavigate} />
+
       {MAIN_LINKS.map((item) => (
         <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
       ))}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Eye, EyeOff } from 'lucide-react'
 
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import Logo from '@/components/logo'
 import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/api-error'
+import { getPostAuthPath } from '@/lib/invite'
 import { login } from '@/services/auth'
 
 const LoginPage = () => {
@@ -17,6 +18,11 @@ const LoginPage = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const { signIn } = useAuth()
   const navigate = useNavigate()
+  const searchParams = useSearchParams()[0]
+  // Set when the person came from an invitation link: they return to it after logging in.
+  const invite = searchParams.get('invite')
+  const inviteEmail = searchParams.get('email') ?? undefined
+  const { search } = useLocation()
   // Set by other pages that send the user here, e.g. after changing the password.
   const notice = (useLocation().state as { notice?: string } | null)?.notice
 
@@ -29,7 +35,7 @@ const LoginPage = () => {
     login({ email: String(form.get('email')).trim(), password })
       .then((auth) => {
         signIn(auth)
-        navigate('/dashboard', { replace: true })
+        navigate(getPostAuthPath(invite), { replace: true })
       })
       .catch((caught) => setError(getErrorMessage(caught)))
       .finally(() => setIsSubmitting(false))
@@ -65,6 +71,7 @@ const LoginPage = () => {
               inputMode="email"
               autoCapitalize="none"
               autoCorrect="off"
+              defaultValue={inviteEmail}
               enterKeyHint="next"
               required
               autoFocus
@@ -140,7 +147,7 @@ const LoginPage = () => {
 
         {/* Create account */}
         <Link
-          to="/register"
+          to={`/register${search}`}
           className={buttonVariants({
             variant: 'secondary',
             className: 'h-11 w-full rounded-xl text-base font-medium',

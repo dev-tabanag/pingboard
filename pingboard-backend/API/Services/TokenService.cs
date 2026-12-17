@@ -56,6 +56,12 @@ namespace API.Services
             return Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(64));
         }
 
+        public string GenerateInvitationToken()
+        {
+            // 32 random bytes (256 bits) are plenty for a token that expires, and keep the link short.
+            return Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        }
+
         public string HashToken(string token)
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token));

@@ -11,7 +11,7 @@ pingboard-backend/
 ├── API/                       # Startup project
 │   ├── Controllers/           # Thin controllers
 │   ├── Models/                # Request and response models
-│   ├── Services/              # Business logic (+ Services/Interfaces)
+│   ├── Services/              # Business logic and queries (+ Services/Interfaces)
 │   ├── Settings/              # Options classes bound from appsettings (JwtSettings)
 │   ├── Utilities/             # ServiceResult / ServiceError, helpers
 │   └── Program.cs
@@ -20,19 +20,18 @@ pingboard-backend/
     ├── Enums/
     ├── Configurations/        # IEntityTypeConfiguration<T> classes
     ├── Migrations/
-    ├── Repositories/          # Repositories (+ Repositories/Interfaces)
     └── ApplicationDbContext.cs
 ```
 
 ## Architecture
 
 ```
-Controller  ->  Service  ->  Repository  ->  ApplicationDbContext
+Controller  ->  Service  ->  ApplicationDbContext
 ```
 
 - Controllers are thin: they validate input, call a service, and return a response model.
-- Services hold the business logic and never use the DbContext directly.
-- Repositories add or change entities but do not save. The service calls `SaveChangesAsync` once, so related changes are saved together.
+- Services hold the business logic and query `ApplicationDbContext` directly. They call `SaveChangesAsync` once, so related changes are saved together.
+- `DataAccess` only defines the database: entities, enums, configurations, migrations and the DbContext. No queries or logic live there.
 - Entities are never returned from the API; they are mapped to response models in `API/Models`.
 - Expected failures (wrong password, not found, conflict) are **returned** as `ServiceResult` / `ServiceError`, not thrown. Controllers turn them into ProblemDetails responses. Only real bugs and outages throw, and they become a 500.
 - Every workspace-owned query must filter by `WorkspaceId`, so a user never sees another workspace's data.
@@ -44,6 +43,7 @@ Anonymous:
 
 | Method | Route                | Description                                   |
 | ------ | -------------------- | --------------------------------------------- |
+| POST   | `/api/invitations/lookup` | Who invited you, to which workspace and role, for the accept page |
 | POST   | `/api/auth/register` | Create an account and sign in (201)           |
 | POST   | `/api/auth/login`    | Sign in with email and password               |
 | POST   | `/api/auth/refresh`  | Exchange a refresh token for new tokens       |
@@ -59,10 +59,29 @@ Everything else needs `Authorization: Bearer <accessToken>`:
 | PUT    | `/api/users/me`           | Update name and email (a new email is marked unverified)        |
 | PUT    | `/api/users/me/password`  | Change password (revokes all refresh tokens), 204               |
 | DELETE | `/api/users/me`           | Delete the account; 409 while you are the only owner of a workspace |
+| GET    | `/api/workspaces`         | The workspaces you belong to, with your role                    |
+| POST   | `/api/workspaces`         | Create a workspace on the Free plan; you become its Owner (201) |
+| GET    | `/api/workspaces/{id}`    | One of your workspaces; 404 if you are not a member             |
+| PUT    | `/api/workspaces/{id}`    | Rename (Owner or Admin; a Member gets 403)                      |
+| DELETE | `/api/workspaces/{id}`    | Delete the workspace and everything in it (Owner only), 204     |
+| GET    | `/api/workspaces/{id}/members` | Members and their roles (any member)                       |
+| PUT    | `/api/workspaces/{id}/members/{userId}` | Change a role to Admin or Member (Owner only)      |
+| DELETE | `/api/workspaces/{id}/members/{userId}` | Remove a member, or leave if it is you (204). The owner cannot be removed |
+| GET    | `/api/workspaces/{id}/invitations` | Pending invitations (Owner or Admin)                   |
+| POST   | `/api/workspaces/{id}/invitations` | Invite by email and send the link (201). Owners invite Admins or Members, Admins only Members. Re-inviting an email replaces the old invitation. 409 when the plan's member limit is reached |
+| DELETE | `/api/workspaces/{id}/invitations/{invitationId}` | Cancel an invitation (204)               |
+| GET    | `/api/workspaces/{id}/monitors` | Monitors (any member; Members don't see request headers or bodies) |
+| POST   | `/api/workspaces/{id}/monitors` | Create a monitor (Owner or Admin, 201). 400 for bad or internal URLs, 409 at the plan's monitor limit or below its minimum interval |
+| GET    | `/api/workspaces/{id}/monitors/{monitorId}` | One monitor                                  |
+| PUT    | `/api/workspaces/{id}/monitors/{monitorId}` | Replace a monitor's settings (Owner or Admin) |
+| DELETE | `/api/workspaces/{id}/monitors/{monitorId}` | Delete it with its history (Owner or Admin), 204 |
+| GET    | `/api/workspaces/{id}/monitors/{monitorId}/checks` | 24 h uptime and average response, hourly averages, and the newest checks (any member) |
+| POST   | `/api/workspaces/{id}/monitors/{monitorId}/pause` and `/resume` | Stop or restart checks (Owner or Admin) |
+| POST   | `/api/invitations/accept` | Join a workspace with the token from the link. Must be signed in with the invited email |
 
 Try them in Swagger UI (`/swagger`): log in, click **Authorize**, and paste the `accessToken` without the word "Bearer".
 
-Not built yet: email verification, password reset, workspaces, monitors, incidents, alerts, GitHub webhooks, status pages, billing.
+Not built yet: email verification, password reset, incidents, alerts, GitHub webhooks, status pages, billing.
 
 ## Authentication
 
@@ -78,6 +97,11 @@ Not built yet: email verification, password reset, workspaces, monitors, inciden
 | `ConnectionStrings:DefaultConnection`  | PostgreSQL connection. Set in `appsettings.Development.json` locally; in Docker or production use the `ConnectionStrings__DefaultConnection` environment variable. |
 | `Jwt:Issuer`, `Jwt:Audience`           | Set in `appsettings.json`.                                                              |
 | `Jwt:AccessTokenMinutes`, `Jwt:RefreshTokenDays` | Default 60 and 7.                                                             |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:FromName` | Set in `appsettings.json` (Gmail: `smtp.gmail.com`, 587, STARTTLS).                  |
+| `Smtp:Username`, `Smtp:Password`       | **Secret.** Locally use `dotnet user-secrets set "Smtp:Username" ...` / `"Smtp:Password"` from `API/` (for Gmail the password is an App Password). In production set `Smtp__Username` and `Smtp__Password`. Without them the API runs, but invitation emails are not sent and the app shows the link to copy instead. |
+| `MonitorWorker:Enabled`, `PollIntervalSeconds`, `MaxConcurrentChecks`, `RetryDelaySeconds` | The background worker that checks monitors. Defaults: on, 2, 20, 30. |
+| `PlanLimits:EnforceMemberLimit`, `EnforceMinInterval` | Default true. `appsettings.Development.json` turns `EnforceMinInterval` off so intervals can be 10 s while developing. |
+| `Frontend:BaseUrl`                     | Address of the web app, used for links in emails. Default `http://localhost:5173`; set `Frontend__BaseUrl` in production. |
 | `Jwt:SecretKey`                        | At least 32 characters. The development key is in `appsettings.Development.json`. **In production set `Jwt__SecretKey`.** The app fails at startup if it is missing. |
 
 Never commit production secrets.
@@ -105,4 +129,4 @@ PostgreSQL 17, started from `docker-compose.yml` at the repo root (`docker compo
 
 ## Planned monitor behavior
 
-The background worker (not built yet) will pick active monitors whose `NextCheckAt` has passed, send the HTTP request, and record a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks, which opens an incident, links the latest deploy from the 30 minutes before it, and sends alerts. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.
+The background worker runs inside the API: it picks active monitors whose `NextCheckAt` has passed, sends the HTTP request, and records a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks (the second check comes sooner than a full interval). Incidents are not built yet: when they are, going Down opens one, links the latest deploy from the 30 minutes before it, and sends alerts. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.

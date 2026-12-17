@@ -6,6 +6,7 @@ import './index.css'
 import App from '@/App'
 import { AuthProvider } from '@/components/auth-provider'
 import { ThemeProvider } from '@/components/theme-provider'
+import { WorkspaceProvider } from '@/components/workspace-provider'
 
 const queryClient = new QueryClient()
 
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <AuthProvider>
-            <App />
+            <WorkspaceProvider>
+              <App />
+            </WorkspaceProvider>
           </AuthProvider>
         </BrowserRouter>
       </QueryClientProvider>

@@ -10,6 +10,9 @@ namespace API.Services.Interfaces
         // Creates a new random refresh token. Only its hash (see HashToken) is stored in the database.
         string GenerateRefreshToken();
 
+        // Creates a random, URL-safe token for an invitation link. Like refresh tokens, only its hash is stored.
+        string GenerateInvitationToken();
+
         // SHA-256 hash (hex) of a refresh token, used to store and look up tokens without keeping the real value.
         string HashToken(string token);
     }

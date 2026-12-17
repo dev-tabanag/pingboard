@@ -3,7 +3,6 @@
 import type { Deploy, GitHubRepository, Incident } from '@/types/incident'
 import type { Monitor } from '@/types/monitor'
 import type { StatusPage } from '@/types/status-page'
-import type { PendingInvitation, TeamMember } from '@/types/team'
 
 // Small deterministic generator so charts look natural but never change between renders.
 const series = (seed: number, base: number, spread: number, spikeAt?: number) => {
@@ -195,14 +194,4 @@ export const SAMPLE_INCIDENTS: Incident[] = [
 export const SAMPLE_STATUS_PAGES: StatusPage[] = [
   { id: 'page-1', title: 'Acme Status', slug: 'acme', isPublic: true, monitorIds: ['website', 'api', 'checkout'] },
   { id: 'page-2', title: 'Acme Docs', slug: 'acme-docs', isPublic: false, monitorIds: ['docs'] },
-]
-
-// The signed-in user is added as the Owner on the Team page; these are their teammates.
-export const SAMPLE_TEAMMATES: TeamMember[] = [
-  { userId: 'u-2', fullName: 'Maya Chen', email: 'maya@acme.dev', role: 'Admin', joinedLabel: 'Joined 3 months ago' },
-  { userId: 'u-3', fullName: 'Jordan Lee', email: 'jordan@acme.dev', role: 'Member', joinedLabel: 'Joined 6 weeks ago' },
-]
-
-export const SAMPLE_INVITATIONS: PendingInvitation[] = [
-  { id: 'inv-1', email: 'sam@acme.dev', role: 'Member', invitedLabel: 'Invited 2 days ago', expiresLabel: 'Expires in 5 days' },
 ]

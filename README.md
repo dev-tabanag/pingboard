@@ -15,7 +15,7 @@ It is a multi-tenant SaaS: users sign up, create a workspace (their company), an
 | Backend  | ASP.NET Core Web API (.NET 10), EF Core, PostgreSQL (Npgsql), JWT auth                      |
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, Axios, Recharts |
 | Database | PostgreSQL 17 in Docker                                                                     |
-| Planned  | SignalR live updates, background monitor worker, GitHub webhooks, Stripe billing            |
+| Planned  | SignalR live updates, GitHub webhooks, Stripe billing                                      |
 
 ## Repository layout
 
@@ -34,9 +34,12 @@ pingboard/
 | Auth: register, login, refresh, logout (JWT + refresh tokens) | Done                                  |
 | Users: profile, change password, delete account             | Done                                    |
 | Frontend: homepage, login, register, dashboard, account, dark mode | Done, connected to the API       |
-| Frontend: Monitors, Incidents, Deploys, Status pages, Team  | Preview with sample data (not connected) |
-| Workspaces and membership                                   | Next                                    |
-| Monitors, worker, incidents, alerts, GitHub deploys, status page, billing | Planned                   |
+| Frontend: Incidents, Deploys, Status pages                  | Preview with sample data (not connected) |
+| Workspaces and membership check (create, list, rename, delete; frontend switcher and settings) | Done, connected to the API |
+| Invitations by email (SMTP) and team management (members, roles, remove, leave) | Done, connected to the API |
+| Monitors: add, edit, pause/resume, delete, plan limits (frontend and API) | Done, connected to the API |
+| Monitor worker: checks every active monitor, records results, Up/Down after 2 failures; live status, response time and detail page | Done, connected to the API |
+| Incidents (next), alerts, GitHub deploys, status page, billing | Planned            |
 
 ## Quick start
 

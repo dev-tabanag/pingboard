@@ -1,16 +1,15 @@
 using API.Models;
 using API.Services.Interfaces;
 using API.Utilities;
-using DataAccess.Entities;
-using DataAccess.Exceptions;
-using DataAccess.Repositories.Interfaces;
+using DataAccess;
+using DataAccess.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace API.Services
 {
     public class UserService : IUserService
     {
-        private readonly IUserRepository _userRepository;
-        private readonly IRefreshTokenRepository _refreshTokenRepository;
+        private readonly ApplicationDbContext _context;
         private readonly IPasswordHasher _passwordHasher;
         private readonly TimeProvider _timeProvider;
 
@@ -18,56 +17,69 @@ namespace API.Services
         private static readonly ServiceError EmailTaken = ServiceError.Conflict("An account with this email already exists.");
 
         public UserService(
-            IUserRepository userRepository,
-            IRefreshTokenRepository refreshTokenRepository,
+            ApplicationDbContext context,
             IPasswordHasher passwordHasher,
             TimeProvider timeProvider)
         {
-            _userRepository = userRepository;
-            _refreshTokenRepository = refreshTokenRepository;
+            _context = context;
             _passwordHasher = passwordHasher;
             _timeProvider = timeProvider;
         }
 
-        public async Task<List<UserResponse>> GetAllAsync(Guid requesterId, CancellationToken cancellationToken = default)
+        public async Task<List<UserResponseModel>> GetAllAsync(Guid requesterId, CancellationToken cancellationToken = default)
         {
-            var users = await _userRepository.GetVisibleToAsync(requesterId, cancellationToken);
+            // The requester plus every user who shares at least one workspace with them.
+            var requesterWorkspaceIds = _context.WorkspaceMembers
+                .Where(m => m.UserId == requesterId)
+                .Select(m => m.WorkspaceId);
 
-            return users.Select(UserResponse.FromEntity).ToList();
+            var users = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Id == requesterId
+                    || _context.WorkspaceMembers.Any(m => m.UserId == u.Id && requesterWorkspaceIds.Contains(m.WorkspaceId)))
+                .OrderBy(u => u.FullName)
+                .ToListAsync(cancellationToken);
+
+            return users.Select(UserResponseModel.FromEntity).ToList();
         }
 
-        public async Task<ServiceResult<UserResponse>> GetByIdAsync(Guid requesterId, Guid userId, CancellationToken cancellationToken = default)
+        public async Task<ServiceResult<UserResponseModel>> GetByIdAsync(Guid requesterId, Guid userId, CancellationToken cancellationToken = default)
         {
             // Users may only see themselves and people who share a workspace with them. Anyone else gets "not found",
             // so the API does not reveal whether that user exists.
             var canView = requesterId == userId
-                || await _userRepository.SharesWorkspaceAsync(requesterId, userId, cancellationToken);
+                || await _context.WorkspaceMembers.AnyAsync(
+                    m => m.UserId == requesterId
+                        && _context.WorkspaceMembers.Any(o => o.UserId == userId && o.WorkspaceId == m.WorkspaceId),
+                    cancellationToken);
 
-            var user = canView ? await _userRepository.GetByIdAsync(userId, cancellationToken) : null;
+            var user = canView
+                ? await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+                : null;
 
             if (user is null)
             {
-                return ServiceResult<UserResponse>.Fail(UserNotFound);
+                return ServiceResult<UserResponseModel>.Fail(UserNotFound);
             }
 
-            return ServiceResult<UserResponse>.Ok(UserResponse.FromEntity(user));
+            return ServiceResult<UserResponseModel>.Ok(UserResponseModel.FromEntity(user));
         }
 
-        public async Task<ServiceResult<UserResponse>> UpdateAsync(Guid userId, UpdateUserRequest request, CancellationToken cancellationToken = default)
+        public async Task<ServiceResult<UserResponseModel>> UpdateAsync(Guid userId, UpdateUserRequestModel request, CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
             if (user is null)
             {
-                return ServiceResult<UserResponse>.Fail(UserNotFound);
+                return ServiceResult<UserResponseModel>.Fail(UserNotFound);
             }
 
             var email = EmailNormalizer.Normalize(request.Email);
 
             if (email != user.Email)
             {
-                if (await _userRepository.EmailExistsAsync(email, cancellationToken))
+                if (await _context.Users.AnyAsync(u => u.Email == email, cancellationToken))
                 {
-                    return ServiceResult<UserResponse>.Fail(EmailTaken);
+                    return ServiceResult<UserResponseModel>.Fail(EmailTaken);
                 }
 
                 user.Email = email;
@@ -78,19 +90,19 @@ namespace API.Services
 
             try
             {
-                await _userRepository.SaveChangesAsync(cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
             }
-            catch (DuplicateEmailException)
+            catch (DbUpdateException ex) when (ex.IsDuplicateEmail())
             {
-                return ServiceResult<UserResponse>.Fail(EmailTaken);
+                return ServiceResult<UserResponseModel>.Fail(EmailTaken);
             }
 
-            return ServiceResult<UserResponse>.Ok(UserResponse.FromEntity(user));
+            return ServiceResult<UserResponseModel>.Ok(UserResponseModel.FromEntity(user));
         }
 
-        public async Task<ServiceResult> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
+        public async Task<ServiceResult> ChangePasswordAsync(Guid userId, ChangePasswordRequestModel request, CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
             if (user is null)
             {
                 return ServiceResult.Fail(UserNotFound);
@@ -105,30 +117,43 @@ namespace API.Services
 
             // End all sessions, so a refresh token that was stolen before the password change stops working.
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            await _refreshTokenRepository.RevokeAllActiveForUserAsync(userId, now, cancellationToken);
+            await _context.RevokeAllActiveRefreshTokensAsync(userId, now, cancellationToken);
 
-            await _userRepository.SaveChangesAsync(cancellationToken);
+            await _context.SaveChangesAsync(cancellationToken);
 
             return ServiceResult.Ok();
         }
 
         public async Task<ServiceResult> DeleteAsync(Guid userId, CancellationToken cancellationToken = default)
         {
-            var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
             if (user is null)
             {
                 return ServiceResult.Fail(UserNotFound);
             }
 
             // A workspace must never be left without an owner.
-            if (await _userRepository.IsSoleOwnerOfAnyWorkspaceAsync(userId, cancellationToken))
+            var isSoleOwner = await _context.WorkspaceMembers
+                .Where(m => m.UserId == userId && m.Role == WorkspaceRole.Owner)
+                .AnyAsync(
+                    m => !_context.WorkspaceMembers.Any(
+                        o => o.WorkspaceId == m.WorkspaceId && o.Role == WorkspaceRole.Owner && o.UserId != userId),
+                    cancellationToken);
+
+            if (isSoleOwner)
             {
                 return ServiceResult.Fail(ServiceError.Conflict(
                     "You are the only owner of at least one workspace. Transfer ownership or delete the workspace first."));
             }
 
-            await _userRepository.RemoveAsync(user, cancellationToken);
-            await _userRepository.SaveChangesAsync(cancellationToken);
+            // Invitations.InvitedByUserId is "restrict", so the invitations this user sent must be removed first.
+            var sentInvitations = await _context.Invitations
+                .Where(i => i.InvitedByUserId == userId)
+                .ToListAsync(cancellationToken);
+
+            _context.Invitations.RemoveRange(sentInvitations);
+            _context.Users.Remove(user);
+            await _context.SaveChangesAsync(cancellationToken);
 
             return ServiceResult.Ok();
         }
