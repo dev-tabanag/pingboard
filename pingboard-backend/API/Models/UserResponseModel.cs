@@ -1,5 +1,3 @@
-using DataAccess.Entities;
-
 namespace API.Models
 {
     public class UserResponseModel
@@ -13,18 +11,5 @@ namespace API.Models
         public bool EmailVerified { get; set; }
 
         public DateTime CreatedAt { get; set; }
-
-        // Maps a User entity to the model that is safe to return (no password hash).
-        public static UserResponseModel FromEntity(User user)
-        {
-            return new UserResponseModel
-            {
-                Id = user.Id,
-                Email = user.Email!,
-                FullName = user.FullName!,
-                EmailVerified = user.EmailVerified,
-                CreatedAt = user.CreatedAt
-            };
-        }
     }
 }

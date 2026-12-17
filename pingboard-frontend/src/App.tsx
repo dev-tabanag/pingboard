@@ -11,6 +11,7 @@ import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
 import DashboardPage from '@/pages/DashboardPage'
 import DeploysPage from '@/pages/DeploysPage'
 import HomePage from '@/pages/HomePage'
+import IncidentDetailPage from '@/pages/IncidentDetailPage'
 import IncidentsPage from '@/pages/IncidentsPage'
 import InvitePage from '@/pages/InvitePage'
 import MonitorsPage from '@/pages/MonitorsPage'
@@ -55,6 +56,7 @@ const App = () => {
               }
             />
             <Route path="/incidents" element={<IncidentsPage />} />
+            <Route path="/incidents/:id" element={<IncidentDetailPage />} />
             <Route path="/deploys" element={<DeploysPage />} />
             <Route path="/status-pages" element={<StatusPagesPage />} />
             <Route path="/team" element={<TeamPage />} />

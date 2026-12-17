@@ -17,13 +17,13 @@ namespace API.Services
 
         private readonly ApplicationDbContext _context;
         private readonly IWorkspaceAccessService _accessService;
-        private readonly IEmailSender _emailSender;
+        private readonly IEmailSenderService _emailSender;
         private readonly FrontendSettings _frontendSettings;
 
         public WorkspaceMemberService(
             ApplicationDbContext context,
             IWorkspaceAccessService accessService,
-            IEmailSender emailSender,
+            IEmailSenderService emailSender,
             IOptions<FrontendSettings> frontendSettings)
         {
             _context = context;
@@ -47,7 +47,7 @@ namespace API.Services
                 .OrderBy(m => m.JoinedAt)
                 .ToListAsync(cancellationToken);
 
-            return ServiceResult<List<WorkspaceMemberResponseModel>>.Ok(members.Select(WorkspaceMemberResponseModel.FromEntity).ToList());
+            return ServiceResult<List<WorkspaceMemberResponseModel>>.Ok(members.Select(ToResponse).ToList());
         }
 
         public async Task<ServiceResult<WorkspaceMemberResponseModel>> UpdateRoleAsync(Guid userId, Guid workspaceId, Guid memberUserId, WorkspaceRole role, CancellationToken cancellationToken = default)
@@ -77,7 +77,7 @@ namespace API.Services
             member.Role = role;
             await _context.SaveChangesAsync(cancellationToken);
 
-            return ServiceResult<WorkspaceMemberResponseModel>.Ok(WorkspaceMemberResponseModel.FromEntity(member));
+            return ServiceResult<WorkspaceMemberResponseModel>.Ok(ToResponse(member));
         }
 
         public async Task<ServiceResult> RemoveAsync(Guid userId, Guid workspaceId, Guid memberUserId, CancellationToken cancellationToken = default)
@@ -138,6 +138,19 @@ namespace API.Services
             return await _context.WorkspaceMembers
                 .Include(m => m.User)
                 .FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == memberUserId, cancellationToken);
+        }
+    
+        // Maps a membership (with User loaded) to the model that is safe to return.
+        private static WorkspaceMemberResponseModel ToResponse(WorkspaceMember member)
+        {
+            return new WorkspaceMemberResponseModel
+            {
+                UserId = member.UserId,
+                FullName = member.User!.FullName!,
+                Email = member.User.Email!,
+                Role = member.Role,
+                JoinedAt = member.JoinedAt
+            };
         }
     }
 }

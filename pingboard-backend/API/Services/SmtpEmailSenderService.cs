@@ -9,12 +9,12 @@ using MimeKit;
 
 namespace API.Services
 {
-    public class SmtpEmailSender : IEmailSender
+    public class SmtpEmailSenderService : IEmailSenderService
     {
         private readonly SmtpSettings _settings;
-        private readonly ILogger<SmtpEmailSender> _logger;
+        private readonly ILogger<SmtpEmailSenderService> _logger;
 
-        public SmtpEmailSender(IOptions<SmtpSettings> settings, ILogger<SmtpEmailSender> logger)
+        public SmtpEmailSenderService(IOptions<SmtpSettings> settings, ILogger<SmtpEmailSenderService> logger)
         {
             _settings = settings.Value;
             _logger = logger;

@@ -11,7 +11,7 @@ namespace API.Workers
     public class MonitorWorker : BackgroundService
     {
         private readonly IServiceScopeFactory _scopeFactory;
-        private readonly IMonitorChecker _checker;
+        private readonly IMonitorCheckerService _checker;
         private readonly MonitorWorkerSettings _settings;
         private readonly ILogger<MonitorWorker> _logger;
         private readonly SemaphoreSlim _freeSlots;
@@ -19,7 +19,7 @@ namespace API.Workers
 
         public MonitorWorker(
             IServiceScopeFactory scopeFactory,
-            IMonitorChecker checker,
+            IMonitorCheckerService checker,
             IOptions<MonitorWorkerSettings> settings,
             ILogger<MonitorWorker> logger)
         {
@@ -124,9 +124,19 @@ namespace API.Workers
 
                 if (change is not null && change.Previous != change.Current)
                 {
-                    // Step 6 (incidents) hooks in here: Up -> Down opens an incident, Down -> Up resolves it.
                     _logger.LogInformation("Monitor {Name} changed from {Previous} to {Current}.",
                         change.MonitorName, change.Previous, change.Current);
+                }
+
+                // The incident itself was saved by RecordAsync. Alerts (step 10) and live updates (step 9) hook in here.
+                if (change?.OpenedIncidentId is { } openedId)
+                {
+                    _logger.LogWarning("Incident {IncidentId} opened for monitor {Name}.", openedId, change.MonitorName);
+                }
+
+                if (change?.ResolvedIncidentId is { } resolvedId)
+                {
+                    _logger.LogInformation("Incident {IncidentId} resolved for monitor {Name}.", resolvedId, change.MonitorName);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

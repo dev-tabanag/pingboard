@@ -34,12 +34,15 @@ pingboard/
 | Auth: register, login, refresh, logout (JWT + refresh tokens) | Done                                  |
 | Users: profile, change password, delete account             | Done                                    |
 | Frontend: homepage, login, register, dashboard, account, dark mode | Done, connected to the API       |
-| Frontend: Incidents, Deploys, Status pages                  | Preview with sample data (not connected) |
+| Frontend: Incidents (list, detail, filters, sidebar badge)  | Done, connected to the API              |
+| Frontend: Deploys, Status pages                             | Preview with sample data (not connected) |
 | Workspaces and membership check (create, list, rename, delete; frontend switcher and settings) | Done, connected to the API |
 | Invitations by email (SMTP) and team management (members, roles, remove, leave) | Done, connected to the API |
 | Monitors: add, edit, pause/resume, delete, plan limits (frontend and API) | Done, connected to the API |
 | Monitor worker: checks every active monitor, records results, Up/Down after 2 failures; live status, response time and detail page | Done, connected to the API |
-| Incidents (next), alerts, GitHub deploys, status page, billing | Planned            |
+| Statistics and dashboard: uptime over 24 h / 7 d / 30 d / 90 d, response-time charts, daily uptime strip, workspace overview; daily rollup and retention job | Done, connected to the API |
+| Incidents: opened when a monitor goes Down, resolved on recovery; list and detail API | Done, connected to the API |
+| Alerts, GitHub deploys, status page, billing | Planned            |
 
 ## Quick start
 

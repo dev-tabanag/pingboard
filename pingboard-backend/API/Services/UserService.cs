@@ -10,7 +10,7 @@ namespace API.Services
     public class UserService : IUserService
     {
         private readonly ApplicationDbContext _context;
-        private readonly IPasswordHasher _passwordHasher;
+        private readonly IPasswordHasherService _passwordHasher;
         private readonly TimeProvider _timeProvider;
 
         private static readonly ServiceError UserNotFound = ServiceError.NotFound("User not found.");
@@ -18,7 +18,7 @@ namespace API.Services
 
         public UserService(
             ApplicationDbContext context,
-            IPasswordHasher passwordHasher,
+            IPasswordHasherService passwordHasher,
             TimeProvider timeProvider)
         {
             _context = context;
@@ -40,7 +40,7 @@ namespace API.Services
                 .OrderBy(u => u.FullName)
                 .ToListAsync(cancellationToken);
 
-            return users.Select(UserResponseModel.FromEntity).ToList();
+            return users.Select(UserMapper.ToResponse).ToList();
         }
 
         public async Task<ServiceResult<UserResponseModel>> GetByIdAsync(Guid requesterId, Guid userId, CancellationToken cancellationToken = default)
@@ -62,7 +62,7 @@ namespace API.Services
                 return ServiceResult<UserResponseModel>.Fail(UserNotFound);
             }
 
-            return ServiceResult<UserResponseModel>.Ok(UserResponseModel.FromEntity(user));
+            return ServiceResult<UserResponseModel>.Ok(UserMapper.ToResponse(user));
         }
 
         public async Task<ServiceResult<UserResponseModel>> UpdateAsync(Guid userId, UpdateUserRequestModel request, CancellationToken cancellationToken = default)
@@ -97,7 +97,7 @@ namespace API.Services
                 return ServiceResult<UserResponseModel>.Fail(EmailTaken);
             }
 
-            return ServiceResult<UserResponseModel>.Ok(UserResponseModel.FromEntity(user));
+            return ServiceResult<UserResponseModel>.Ok(UserMapper.ToResponse(user));
         }
 
         public async Task<ServiceResult> ChangePasswordAsync(Guid userId, ChangePasswordRequestModel request, CancellationToken cancellationToken = default)

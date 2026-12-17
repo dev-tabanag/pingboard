@@ -13,10 +13,20 @@ namespace API.Services.Interfaces
         Task<List<UptimeMonitor>> ClaimDueAsync(int limit, CancellationToken cancellationToken = default);
 
         // Saves the CheckResult, updates the monitor's status and schedules its next check.
+        // When the monitor goes Down this also opens an incident, and when it recovers it resolves the ongoing one.
+        // All of that is saved together in one SaveChanges, so a monitor is never Down without an incident.
         // Returns null when the monitor was deleted while it was being checked.
         Task<MonitorStatusChange?> RecordAsync(Guid monitorId, CheckOutcome outcome, CancellationToken cancellationToken = default);
     }
 
     // Previous equal to Current means the status did not change.
-    public record MonitorStatusChange(Guid MonitorId, string MonitorName, MonitorStatus Previous, MonitorStatus Current);
+    // OpenedIncidentId is set when this check opened an incident, ResolvedIncidentId when it resolved one.
+    // The alerts and live updates of later steps use these.
+    public record MonitorStatusChange(
+        Guid MonitorId,
+        string MonitorName,
+        MonitorStatus Previous,
+        MonitorStatus Current,
+        Guid? OpenedIncidentId = null,
+        Guid? ResolvedIncidentId = null);
 }

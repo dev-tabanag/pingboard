@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Identity;
 namespace API.Services
 {
     // Wraps the hasher that ships with ASP.NET Core (PBKDF2 with a random salt per password).
-    public class PasswordHasher : IPasswordHasher
+    public class PasswordHasherService : IPasswordHasherService
     {
         private readonly PasswordHasher<User> _hasher = new();
 

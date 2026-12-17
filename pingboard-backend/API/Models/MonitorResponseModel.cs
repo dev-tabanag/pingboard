@@ -1,6 +1,4 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using DataAccess.Entities;
 using DataAccess.Enums;
 
 namespace API.Models
@@ -44,32 +42,5 @@ namespace API.Models
         public string? LastErrorMessage { get; set; }
 
         public DateTime CreatedAt { get; set; }
-
-        // Maps a monitor to the model that is safe to return. `includeSecrets` is false for plain Members.
-        public static MonitorResponseModel FromEntity(UptimeMonitor monitor, bool includeSecrets, CheckResult? lastCheck = null)
-        {
-            return new MonitorResponseModel
-            {
-                Id = monitor.Id,
-                Name = monitor.Name!,
-                Url = monitor.Url!,
-                Method = monitor.Method,
-                ExpectedStatusCode = monitor.ExpectedStatusCode,
-                IntervalSeconds = monitor.IntervalSeconds,
-                TimeoutSeconds = monitor.TimeoutSeconds,
-                FollowRedirects = monitor.FollowRedirects,
-                RequestHeaders = includeSecrets && monitor.RequestHeaders is not null
-                    ? JsonSerializer.Deserialize<Dictionary<string, string>>(monitor.RequestHeaders)
-                    : null,
-                RequestBody = includeSecrets ? monitor.RequestBody : null,
-                IsActive = monitor.IsActive,
-                CurrentStatus = monitor.CurrentStatus,
-                LastCheckedAt = monitor.LastCheckedAt,
-                LastStatusCode = lastCheck?.StatusCode,
-                LastResponseTimeMs = lastCheck?.ResponseTimeMs,
-                LastErrorMessage = lastCheck?.ErrorMessage,
-                CreatedAt = monitor.CreatedAt
-            };
-        }
     }
 }

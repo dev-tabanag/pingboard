@@ -1,20 +1,46 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 
+import CheckRow from '@/components/check-row'
+import DailyUptimeStrip from '@/components/daily-uptime-strip'
+import IncidentStatusPill from '@/components/incident-status-pill'
 import ResponseChart from '@/components/response-chart'
+import SegmentedControl from '@/components/segmented-control'
 import StatusChip from '@/components/status-chip'
-import { useMonitorChecksQuery, useMonitorsQuery } from '@/hooks/use-monitors'
+import { useIncidentsQuery } from '@/hooks/use-incidents'
+import { useMonitorChecksQuery, useMonitorStatsQuery, useMonitorsQuery } from '@/hooks/use-monitors'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { getErrorMessage } from '@/lib/api-error'
-import { formatInterval, formatResponseTime, formatTimeAgo, formatUptime } from '@/lib/format'
-import type { CheckResult, MonitorStatus } from '@/types/monitor'
+import { formatDuration, formatInterval, formatResponseTime, formatTimeAgo, formatUptime } from '@/lib/format'
+import { CHECK_ERROR_LABELS } from '@/types/incident'
+import type { MonitorStatus } from '@/types/monitor'
+import { STATS_RANGES, type StatsRange } from '@/types/stats'
 
-const Stat = ({ label, value }: { label: string; value: string }) => (
+const Stat = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
   <div className="rounded-2xl border border-border bg-card px-5 py-4">
     <p className="text-sm text-muted-foreground">{label}</p>
     <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+    {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
   </div>
 )
+
+// What each range's chart shows, for the chart's subtitle.
+const CHART_BUCKET: Record<StatsRange, string> = {
+  Last24Hours: 'Hourly average, last 24 hours',
+  Last7Days: 'Average per 6 hours, last 7 days',
+  Last30Days: 'Daily average, last 30 days',
+  Last90Days: 'Daily average, last 90 days',
+}
+
+// The label of a chart point: the hour, the weekday and hour, or the day. Daily points are UTC days, so they are
+// formatted in UTC (not shifted by the local time zone).
+const formatPointLabel = (range: StatsRange, time: string) => {
+  const date = new Date(time)
+  if (range === 'Last24Hours') return date.toLocaleTimeString(undefined, { hour: 'numeric' })
+  if (range === 'Last7Days') return date.toLocaleString(undefined, { weekday: 'short', hour: 'numeric' })
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
 
 const BackLink = () => (
   <Link
@@ -26,28 +52,18 @@ const BackLink = () => (
   </Link>
 )
 
-const formatCheckTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
-
-// One row of the recent checks: when, up or down, the status code, how fast, and the error if there was one.
-const CheckRow = ({ check }: { check: CheckResult }) => (
-  <li className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 px-5 py-3 text-sm sm:grid-cols-[10rem_5rem_4rem_5rem_1fr] sm:items-center">
-    <span className="text-muted-foreground">{formatCheckTime(check.checkedAt)}</span>
-    <span className={`font-medium ${check.isUp ? '' : 'text-down'}`}>{check.isUp ? 'Up' : 'Down'}</span>
-    <span className="hidden sm:block">{check.statusCode ?? '—'}</span>
-    <span className="hidden sm:block">{formatResponseTime(check.responseTimeMs)}</span>
-    <span className="col-span-2 text-muted-foreground sm:col-span-1">{check.errorMessage}</span>
-  </li>
-)
-
 // The monitor page for a real monitor: summary of the last 24 hours, the response-time chart and the latest checks.
 const LiveMonitorDetail = () => {
   const { id = '' } = useParams()
   const { activeWorkspace: workspace } = useWorkspace()
   const workspaceId = workspace?.id ?? ''
 
+  const [range, setRange] = useState<StatsRange>('Last24Hours')
+
   const monitors = useMonitorsQuery(workspaceId)
   const checks = useMonitorChecksQuery(workspaceId, id)
+  const stats = useMonitorStatsQuery(workspaceId, id, range)
+  const incidents = useIncidentsQuery(workspaceId, { status: 'All', monitorId: id, limit: 5 })
 
   const monitor = monitors.data?.find((item) => item.id === id)
 
@@ -73,7 +89,13 @@ const LiveMonitorDetail = () => {
 
   const status = monitor.currentStatus.toLowerCase() as MonitorStatus
   const data = checks.data
-  const hasChartData = data?.hourlyResponseTimesMs.some((ms) => ms !== null) ?? false
+  const statsData = stats.data
+  // While another range loads, the old numbers stay on screen (dimmed). The labels follow the data that is shown, so a
+  // label never names a range its numbers don't belong to.
+  const shownRange = statsData?.range ?? range
+  const period = STATS_RANGES.find((option) => option.value === shownRange)?.period ?? ''
+  const isLoadingRange = stats.isPlaceholderData
+  const hasChartData = statsData?.responseTimes.some((point) => point.averageMs !== null) ?? false
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -108,24 +130,123 @@ const LiveMonitorDetail = () => {
         </p>
       )}
 
+      {/* Range */}
+      <div className="mb-3 flex justify-end">
+        <SegmentedControl
+          label="Time range"
+          options={STATS_RANGES.map((option) => ({ value: option.value, label: option.label }))}
+          value={range}
+          onChange={setRange}
+        />
+      </div>
+
+      {stats.isError && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {getErrorMessage(stats.error)}
+        </p>
+      )}
+
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Uptime (24 hours)" value={formatUptime(data?.uptime24h ?? null)} />
-        <Stat label="Avg response (24 hours)" value={formatResponseTime(data?.averageResponseTimeMs24h ?? null)} />
-        <Stat label="Checks every" value={formatInterval(monitor.intervalSeconds)} />
+      <div className={`grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4 ${isLoadingRange ? 'opacity-60' : ''}`}>
+        <Stat label={`Uptime (${period})`} value={formatUptime(statsData?.uptimePercent ?? null)} />
+        <Stat
+          label={`Avg response (${period})`}
+          value={formatResponseTime(statsData?.averageResponseTimeMs ?? null)}
+          hint={statsData?.p95ResponseTimeMs != null ? `p95 ${formatResponseTime(statsData.p95ResponseTimeMs)}` : undefined}
+        />
+        <Stat
+          label={`Incidents (${period})`}
+          value={statsData ? String(statsData.incidentCount) : '—'}
+          hint={statsData ? (statsData.incidentCount > 0 ? `${formatDuration(statsData.downtimeSeconds)} down` : 'No downtime') : undefined}
+        />
         <Stat label="Last checked" value={monitor.lastCheckedAt ? formatTimeAgo(monitor.lastCheckedAt) : 'Not yet'} />
       </div>
 
       {/* Response time */}
-      <section className="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <section className={`mt-6 rounded-2xl border border-border bg-card p-5 transition-opacity sm:p-6 ${isLoadingRange ? 'opacity-60' : ''}`}>
         <h2 className="font-semibold">Response time</h2>
-        <p className="mb-4 mt-1 text-sm text-muted-foreground">Hourly average, last 24 hours</p>
-        {data && hasChartData ? (
-          <ResponseChart series={data.hourlyResponseTimesMs} />
+        <p className="mb-4 mt-1 text-sm text-muted-foreground">
+          {CHART_BUCKET[shownRange]}
+          {statsData?.maxResponseTimeMs != null && ` · slowest ${formatResponseTime(statsData.maxResponseTimeMs)}`}
+        </p>
+        {statsData && hasChartData ? (
+          <ResponseChart
+            series={statsData.responseTimes.map((point) => point.averageMs)}
+            labels={statsData.responseTimes.map((point) => formatPointLabel(shownRange, point.time))}
+            ariaLabel={`Response time over the last ${period}`}
+          />
         ) : (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {checks.isLoading ? 'Loading…' : 'No successful checks yet.'}
+            {stats.isLoading ? 'Loading…' : `No successful checks in the last ${period}.`}
           </p>
+        )}
+      </section>
+
+      {/* Daily uptime */}
+      <section className="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6">
+        <h2 className="font-semibold">Daily uptime</h2>
+        <p className="mb-4 mt-1 text-sm text-muted-foreground">
+          Last {statsData?.dailyUptime.length ?? (range === 'Last90Days' ? 90 : 30)} days. Hover a bar for that day’s uptime.
+        </p>
+        {statsData ? (
+          <DailyUptimeStrip days={statsData.dailyUptime} />
+        ) : (
+          <p className="py-6 text-center text-sm text-muted-foreground">{stats.isLoading ? 'Loading…' : ''}</p>
+        )}
+      </section>
+
+      {/* Incidents */}
+      <section className="mt-6" aria-labelledby="monitor-incidents">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 id="monitor-incidents" className="font-semibold">
+            Incidents
+          </h2>
+          {incidents.data && incidents.data.total > 0 && (
+            <Link
+              to={`/incidents?monitor=${id}`}
+              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+            >
+              View all {incidents.data.total}
+            </Link>
+          )}
+        </div>
+
+        {incidents.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {getErrorMessage(incidents.error)}
+          </p>
+        )}
+
+        {incidents.data && incidents.data.items.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-border px-6 py-8 text-center text-sm text-muted-foreground">
+            No incidents for this monitor.
+          </p>
+        )}
+
+        {incidents.data && incidents.data.items.length > 0 && (
+          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+            {incidents.data.items.map((incident) => (
+              <li key={incident.id}>
+                <Link
+                  to={`/incidents/${incident.id}`}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3.5 text-sm transition-colors hover:bg-muted/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <IncidentStatusPill isOngoing={incident.isOngoing} />
+                    <span className="truncate">
+                      {CHECK_ERROR_LABELS[incident.errorType]}
+                      {incident.errorMessage && (
+                        <span className="text-muted-foreground"> · {incident.errorMessage}</span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {formatTimeAgo(incident.startedAt)} · {incident.isOngoing ? 'still down' : formatDuration(incident.durationSeconds)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -160,6 +281,10 @@ const LiveMonitorDetail = () => {
       <section className="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <h2 className="font-semibold">Settings</h2>
         <dl className="mt-4 divide-y divide-border text-sm">
+          <div className="flex justify-between gap-4 py-2.5">
+            <dt className="text-muted-foreground">Checks every</dt>
+            <dd className="font-medium">{formatInterval(monitor.intervalSeconds)}</dd>
+          </div>
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Expected status</dt>
             <dd className="font-medium">{monitor.expectedStatusCode}</dd>

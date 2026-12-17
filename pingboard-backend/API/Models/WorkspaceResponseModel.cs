@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DataAccess.Entities;
 using DataAccess.Enums;
 
 namespace API.Models
@@ -22,23 +21,5 @@ namespace API.Models
         public int MinIntervalSeconds { get; set; }
 
         public DateTime CreatedAt { get; set; }
-
-        // Maps a membership (with its Workspace and Plan loaded) to the model that is safe to return.
-        // `minIntervalSeconds` is the effective minimum (see PlanLimitSettings.GetMinIntervalSeconds).
-        public static WorkspaceResponseModel FromMembership(WorkspaceMember member, int minIntervalSeconds)
-        {
-            var workspace = member.Workspace!;
-
-            return new WorkspaceResponseModel
-            {
-                Id = workspace.Id,
-                Name = workspace.Name!,
-                Role = member.Role,
-                PlanName = workspace.Plan!.Name!,
-                MaxMonitors = workspace.Plan.MaxMonitors,
-                MinIntervalSeconds = minIntervalSeconds,
-                CreatedAt = workspace.CreatedAt
-            };
-        }
     }
 }

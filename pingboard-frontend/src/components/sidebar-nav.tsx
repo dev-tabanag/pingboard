@@ -3,6 +3,8 @@ import { NavLink } from 'react-router'
 import { Activity, Building2, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
 
 import WorkspaceSwitcher from '@/components/workspace-switcher'
+import { useOngoingIncidentCountQuery } from '@/hooks/use-incidents'
+import { useWorkspace } from '@/hooks/use-workspace'
 
 type NavItem = {
   label: string
@@ -26,7 +28,8 @@ const SECONDARY_LINKS: NavItem[] = [
   { label: 'Account settings', to: '/account', icon: Settings },
 ]
 
-const SidebarLink = ({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) => (
+// `badge` is a small red count at the end of the row (hidden when it is 0).
+const SidebarLink = ({ item, badge = 0, onNavigate }: { item: NavItem; badge?: number; onNavigate?: () => void }) => (
   <NavLink
     to={item.to}
     onClick={onNavigate}
@@ -40,18 +43,32 @@ const SidebarLink = ({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
   >
     <item.icon className="size-4 shrink-0" />
     {item.label}
+    {badge > 0 && (
+      <span className="ml-auto rounded-full bg-down/10 px-2 py-0.5 text-xs font-medium text-down">
+        {badge}
+        <span className="sr-only"> ongoing</span>
+      </span>
+    )}
   </NavLink>
 )
 
 // Navigation links shared by the desktop sidebar and the mobile menu.
 // `onNavigate` lets the mobile menu close itself after a link is chosen.
 const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
+  const { activeWorkspace } = useWorkspace()
+  const ongoingIncidents = useOngoingIncidentCountQuery(activeWorkspace?.id ?? '').data ?? 0
+
   return (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
       <WorkspaceSwitcher onNavigate={onNavigate} />
 
       {MAIN_LINKS.map((item) => (
-        <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+        <SidebarLink
+          key={item.to}
+          item={item}
+          badge={item.to === '/incidents' ? ongoingIncidents : 0}
+          onNavigate={onNavigate}
+        />
       ))}
 
       <div className="mt-auto flex flex-col gap-1 border-t border-border pt-4">

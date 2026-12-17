@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DataAccess.Entities;
 using DataAccess.Enums;
 
 namespace API.Models
@@ -16,17 +15,5 @@ namespace API.Models
 
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public WorkspaceRole Role { get; set; }
-
-        // Maps an Invitation (with Workspace and InvitedByUser loaded).
-        public static InvitationLookupResponseModel FromEntity(Invitation invitation)
-        {
-            return new InvitationLookupResponseModel
-            {
-                Email = invitation.Email!,
-                WorkspaceName = invitation.Workspace!.Name!,
-                InvitedByName = invitation.InvitedByUser!.FullName!,
-                Role = invitation.Role
-            };
-        }
     }
 }

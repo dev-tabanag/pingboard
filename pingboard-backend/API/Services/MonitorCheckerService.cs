@@ -13,20 +13,20 @@ using DataAccess.Enums;
 
 namespace API.Services
 {
-    public class MonitorChecker : IMonitorChecker, IDisposable
+    public class MonitorCheckerService : IMonitorCheckerService, IDisposable
     {
         private const int MaxRedirects = 5;
         private const int MaxMessageLength = 300;
         private static readonly TimeSpan PerAddressConnectTimeout = TimeSpan.FromSeconds(5);
 
-        private readonly ILogger<MonitorChecker> _logger;
+        private readonly ILogger<MonitorCheckerService> _logger;
         private readonly bool _allowInternalAddresses;
 
         // The redirect setting is per client, so there is one client for each choice. Both are shared and reused.
         private readonly HttpClient _followingClient;
         private readonly HttpClient _nonFollowingClient;
 
-        public MonitorChecker(IHostEnvironment environment, ILogger<MonitorChecker> logger)
+        public MonitorCheckerService(IHostEnvironment environment, ILogger<MonitorCheckerService> logger)
         {
             _logger = logger;
 

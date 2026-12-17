@@ -21,7 +21,7 @@ namespace API.Services
         private readonly ApplicationDbContext _context;
         private readonly IWorkspaceAccessService _accessService;
         private readonly ITokenService _tokenService;
-        private readonly IEmailSender _emailSender;
+        private readonly IEmailSenderService _emailSender;
         private readonly FrontendSettings _frontendSettings;
         private readonly PlanLimitSettings _planLimits;
         private readonly TimeProvider _timeProvider;
@@ -30,7 +30,7 @@ namespace API.Services
             ApplicationDbContext context,
             IWorkspaceAccessService accessService,
             ITokenService tokenService,
-            IEmailSender emailSender,
+            IEmailSenderService emailSender,
             IOptions<FrontendSettings> frontendSettings,
             IOptions<PlanLimitSettings> planLimits,
             TimeProvider timeProvider)
@@ -121,7 +121,7 @@ namespace API.Services
                 InvitationEmailTemplate.Create(email, workspace.Name!, inviterUser.FullName!, request.Role.ToString(), inviteLink, InvitationDays),
                 cancellationToken);
 
-            return ServiceResult<CreatedInvitationResponseModel>.Ok(CreatedInvitationResponseModel.FromEntity(invitation, inviteLink, emailSent));
+            return ServiceResult<CreatedInvitationResponseModel>.Ok(ToCreatedResponse(invitation, inviteLink, emailSent));
         }
 
         public async Task<ServiceResult<List<InvitationResponseModel>>> GetPendingAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
@@ -140,7 +140,7 @@ namespace API.Services
                 .OrderByDescending(i => i.ExpiresAt)
                 .ToListAsync(cancellationToken);
 
-            return ServiceResult<List<InvitationResponseModel>>.Ok(invitations.Select(InvitationResponseModel.FromEntity).ToList());
+            return ServiceResult<List<InvitationResponseModel>>.Ok(invitations.Select(ToResponse).ToList());
         }
 
         public async Task<ServiceResult> RevokeAsync(Guid userId, Guid workspaceId, Guid invitationId, CancellationToken cancellationToken = default)
@@ -173,7 +173,7 @@ namespace API.Services
                 return ServiceResult<InvitationLookupResponseModel>.Fail(InvitationNotFound);
             }
 
-            return ServiceResult<InvitationLookupResponseModel>.Ok(InvitationLookupResponseModel.FromEntity(invitation));
+            return ServiceResult<InvitationLookupResponseModel>.Ok(ToLookupResponse(invitation));
         }
 
         public async Task<ServiceResult<WorkspaceResponseModel>> AcceptAsync(Guid userId, string token, CancellationToken cancellationToken = default)
@@ -239,7 +239,7 @@ namespace API.Services
                 return ServiceResult<WorkspaceResponseModel>.Fail(access.Error!);
             }
 
-            return ServiceResult<WorkspaceResponseModel>.Ok(WorkspaceResponseModel.FromMembership(access.Value!, _planLimits.GetMinIntervalSeconds(access.Value!.Workspace!.Plan!)));
+            return ServiceResult<WorkspaceResponseModel>.Ok(WorkspaceMapper.ToResponse(access.Value!, _planLimits.GetMinIntervalSeconds(access.Value!.Workspace!.Plan!)));
         }
 
         // Finds an invitation by the token from its link. Accepted and expired invitations count as "not found".
@@ -262,5 +262,47 @@ namespace API.Services
         }
 
         private DateTime UtcNow() => _timeProvider.GetUtcNow().UtcDateTime;
+    
+        // Maps an Invitation (with InvitedByUser loaded) to the model that is safe to return (never the token hash).
+        private static InvitationResponseModel ToResponse(Invitation invitation)
+        {
+            return new InvitationResponseModel
+            {
+                Id = invitation.Id,
+                Email = invitation.Email!,
+                Role = invitation.Role,
+                InvitedByName = invitation.InvitedByUser!.FullName!,
+                ExpiresAt = invitation.ExpiresAt
+            };
+        }
+
+        // The response to creating an invitation: the usual model plus the link and whether the email went out.
+        private static CreatedInvitationResponseModel ToCreatedResponse(Invitation invitation, string inviteLink, bool emailSent)
+        {
+            var response = ToResponse(invitation);
+
+            return new CreatedInvitationResponseModel
+            {
+                Id = response.Id,
+                Email = response.Email,
+                Role = response.Role,
+                InvitedByName = response.InvitedByName,
+                ExpiresAt = response.ExpiresAt,
+                InviteLink = inviteLink,
+                EmailSent = emailSent
+            };
+        }
+
+        // Maps an Invitation (with Workspace and InvitedByUser loaded) for the accept page.
+        private static InvitationLookupResponseModel ToLookupResponse(Invitation invitation)
+        {
+            return new InvitationLookupResponseModel
+            {
+                Email = invitation.Email!,
+                WorkspaceName = invitation.Workspace!.Name!,
+                InvitedByName = invitation.InvitedByUser!.FullName!,
+                Role = invitation.Role
+            };
+        }
     }
 }

@@ -1,8 +1,11 @@
 import { Link } from 'react-router'
 import { Check, ChevronRight } from 'lucide-react'
 
+import DashboardOverview from '@/components/dashboard-overview'
 import { useAuth } from '@/hooks/use-auth'
+import { useDashboardQuery } from '@/hooks/use-dashboard'
 import { useWorkspace } from '@/hooks/use-workspace'
+import { getErrorMessage } from '@/lib/api-error'
 import { getFirstName } from '@/lib/user'
 
 type Step = {
@@ -15,7 +18,8 @@ type Step = {
   preview?: boolean
 }
 
-const STEPS: Step[] = [
+// `hasMonitors` is true once the workspace has a monitor, which ticks the monitor step off.
+const getSteps = (hasMonitors: boolean): Step[] => [
   {
     title: 'Create your account',
     description: 'You’re signed in and ready to go.',
@@ -35,9 +39,8 @@ const STEPS: Step[] = [
   {
     title: 'Add your first monitor',
     description: 'Paste a website or API URL and PingBoard starts checking it.',
-    done: false,
+    done: hasMonitors,
     to: '/monitors',
-    preview: true,
   },
   {
     title: 'Connect GitHub',
@@ -58,18 +61,37 @@ const STEPS: Step[] = [
 const DashboardPage = () => {
   const { user } = useAuth()
   const { activeWorkspace } = useWorkspace()
+  const dashboard = useDashboardQuery(activeWorkspace?.id ?? '')
 
   if (!user || !activeWorkspace) return null
 
-  const completed = STEPS.filter((step) => step.done).length
+  const hasMonitors = (dashboard.data?.monitors.total ?? 0) > 0
+  const steps = getSteps(hasMonitors)
+  const completed = steps.filter((step) => step.done).length
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={`mx-auto ${hasMonitors ? 'max-w-5xl' : 'max-w-2xl'}`}>
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">Welcome, {getFirstName(user.fullName)}</h1>
-        <p className="mt-2 text-muted-foreground">Here’s how to get {activeWorkspace.name} watching your sites.</p>
+        <p className="mt-2 text-muted-foreground">
+          {hasMonitors
+            ? `Here’s how ${activeWorkspace.name} is doing.`
+            : `Here’s how to get ${activeWorkspace.name} watching your sites.`}
+        </p>
       </div>
+
+      {/* Overview */}
+      {dashboard.isError && (
+        <p role="alert" className="mb-6 text-sm text-destructive">
+          {getErrorMessage(dashboard.error)}
+        </p>
+      )}
+      {dashboard.data && hasMonitors && (
+        <div className="mb-8">
+          <DashboardOverview dashboard={dashboard.data} />
+        </div>
+      )}
 
       {/* Getting started */}
       <section aria-labelledby="getting-started" className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -78,12 +100,12 @@ const DashboardPage = () => {
             Getting started
           </h2>
           <p className="text-sm text-muted-foreground">
-            {completed} of {STEPS.length} done
+            {completed} of {steps.length} done
           </p>
         </div>
 
         <ol className="divide-y divide-border">
-          {STEPS.map((step, index) => {
+          {steps.map((step, index) => {
             const content = (
               <>
                 <span

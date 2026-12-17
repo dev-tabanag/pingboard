@@ -57,7 +57,7 @@ namespace API.Services
 
             var includeSecrets = CanChange(access.Value!);
             return ServiceResult<List<MonitorResponseModel>>.Ok(
-                monitors.Select(m => MonitorResponseModel.FromEntity(m.Monitor, includeSecrets, m.LastCheck)).ToList());
+                monitors.Select(m => ToResponse(m.Monitor, includeSecrets, m.LastCheck)).ToList());
         }
 
         public async Task<ServiceResult<MonitorResponseModel>> GetByIdAsync(Guid userId, Guid workspaceId, Guid monitorId, CancellationToken cancellationToken = default)
@@ -83,7 +83,7 @@ namespace API.Services
             }
 
             return ServiceResult<MonitorResponseModel>.Ok(
-                MonitorResponseModel.FromEntity(monitor.Monitor, CanChange(access.Value!), monitor.LastCheck));
+                ToResponse(monitor.Monitor, CanChange(access.Value!), monitor.LastCheck));
         }
 
         public async Task<ServiceResult<MonitorResponseModel>> CreateAsync(Guid userId, Guid workspaceId, MonitorRequestModel request, CancellationToken cancellationToken = default)
@@ -125,7 +125,7 @@ namespace API.Services
             _context.Monitors.Add(monitor);
             await _context.SaveChangesAsync(cancellationToken);
 
-            return ServiceResult<MonitorResponseModel>.Ok(MonitorResponseModel.FromEntity(monitor, includeSecrets: true));
+            return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
         }
 
         public async Task<ServiceResult<MonitorResponseModel>> UpdateAsync(Guid userId, Guid workspaceId, Guid monitorId, MonitorRequestModel request, CancellationToken cancellationToken = default)
@@ -160,7 +160,7 @@ namespace API.Services
 
             await _context.SaveChangesAsync(cancellationToken);
 
-            return ServiceResult<MonitorResponseModel>.Ok(MonitorResponseModel.FromEntity(monitor, includeSecrets: true));
+            return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
         }
 
         public async Task<ServiceResult<MonitorChecksModel>> GetChecksAsync(Guid userId, Guid workspaceId, Guid monitorId, int limit, CancellationToken cancellationToken = default)
@@ -220,7 +220,7 @@ namespace API.Services
                 Uptime24h = summary is { Total: > 0 } ? Math.Round(100.0 * summary.Up / summary.Total, 2) : null,
                 AverageResponseTimeMs24h = summary?.AverageMs is { } average ? (int)Math.Round(average) : null,
                 HourlyResponseTimesMs = series,
-                Recent = recent.Select(CheckResultModel.FromEntity).ToList()
+                Recent = recent.Select(CheckResultMapper.ToResponse).ToList()
             });
         }
 
@@ -270,7 +270,7 @@ namespace API.Services
                 await _context.SaveChangesAsync(cancellationToken);
             }
 
-            return ServiceResult<MonitorResponseModel>.Ok(MonitorResponseModel.FromEntity(monitor, includeSecrets: true));
+            return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
         }
 
         // Owners and Admins can change monitors, and are the only ones who see headers and bodies.
@@ -324,6 +324,33 @@ namespace API.Services
                 ? JsonSerializer.Serialize(request.RequestHeaders)
                 : null;
             monitor.RequestBody = string.IsNullOrEmpty(request.RequestBody) ? null : request.RequestBody;
+        }
+    
+        // Maps a monitor to the model that is safe to return. `includeSecrets` is false for plain Members.
+        private static MonitorResponseModel ToResponse(UptimeMonitor monitor, bool includeSecrets, CheckResult? lastCheck = null)
+        {
+            return new MonitorResponseModel
+            {
+                Id = monitor.Id,
+                Name = monitor.Name!,
+                Url = monitor.Url!,
+                Method = monitor.Method,
+                ExpectedStatusCode = monitor.ExpectedStatusCode,
+                IntervalSeconds = monitor.IntervalSeconds,
+                TimeoutSeconds = monitor.TimeoutSeconds,
+                FollowRedirects = monitor.FollowRedirects,
+                RequestHeaders = includeSecrets && monitor.RequestHeaders is not null
+                    ? JsonSerializer.Deserialize<Dictionary<string, string>>(monitor.RequestHeaders)
+                    : null,
+                RequestBody = includeSecrets ? monitor.RequestBody : null,
+                IsActive = monitor.IsActive,
+                CurrentStatus = monitor.CurrentStatus,
+                LastCheckedAt = monitor.LastCheckedAt,
+                LastStatusCode = lastCheck?.StatusCode,
+                LastResponseTimeMs = lastCheck?.ResponseTimeMs,
+                LastErrorMessage = lastCheck?.ErrorMessage,
+                CreatedAt = monitor.CreatedAt
+            };
         }
     }
 }

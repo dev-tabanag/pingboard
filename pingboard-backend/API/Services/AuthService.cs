@@ -12,14 +12,14 @@ namespace API.Services
     public class AuthService : IAuthService
     {
         private readonly ApplicationDbContext _context;
-        private readonly IPasswordHasher _passwordHasher;
+        private readonly IPasswordHasherService _passwordHasher;
         private readonly ITokenService _tokenService;
         private readonly JwtSettings _jwtSettings;
         private readonly TimeProvider _timeProvider;
 
         public AuthService(
             ApplicationDbContext context,
-            IPasswordHasher passwordHasher,
+            IPasswordHasherService passwordHasher,
             ITokenService tokenService,
             IOptions<JwtSettings> jwtSettings,
             TimeProvider timeProvider)
@@ -154,7 +154,7 @@ namespace API.Services
                 AccessTokenExpiresAt = accessTokenExpiresAt,
                 RefreshToken = refreshToken,
                 RefreshTokenExpiresAt = refreshTokenExpiresAt,
-                User = UserResponseModel.FromEntity(user)
+                User = UserMapper.ToResponse(user)
             };
         }
 

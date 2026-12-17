@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DataAccess.Entities;
 using DataAccess.Enums;
 
 namespace API.Models
@@ -18,18 +17,5 @@ namespace API.Models
         public CheckErrorType ErrorType { get; set; }
 
         public string? ErrorMessage { get; set; }
-
-        public static CheckResultModel FromEntity(CheckResult check)
-        {
-            return new CheckResultModel
-            {
-                CheckedAt = check.CheckedAt,
-                IsUp = check.IsUp,
-                StatusCode = check.StatusCode,
-                ResponseTimeMs = check.ResponseTimeMs,
-                ErrorType = check.ErrorType,
-                ErrorMessage = check.ErrorMessage
-            };
-        }
     }
 }

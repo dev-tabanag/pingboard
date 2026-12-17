@@ -34,6 +34,10 @@ builder.Services.AddOptions<FrontendSettings>()
     .ValidateOnStart();
 
 builder.Services.AddOptions<PlanLimitSettings>().Bind(builder.Configuration.GetSection(PlanLimitSettings.SectionName));
+builder.Services.AddOptions<MaintenanceWorkerSettings>()
+    .Bind(builder.Configuration.GetSection(MaintenanceWorkerSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddOptions<MonitorWorkerSettings>()
     .Bind(builder.Configuration.GetSection(MonitorWorkerSettings.SectionName))
     .ValidateDataAnnotations()
@@ -41,7 +45,7 @@ builder.Services.AddOptions<MonitorWorkerSettings>()
 
 // Services. They query ApplicationDbContext (DataAccess) directly.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
+builder.Services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
@@ -51,10 +55,16 @@ builder.Services.AddScoped<IWorkspaceMemberService, WorkspaceMemberService>();
 builder.Services.AddScoped<IInvitationService, InvitationService>();
 builder.Services.AddScoped<IMonitorService, MonitorService>();
 builder.Services.AddScoped<IMonitorCheckService, MonitorCheckService>();
+builder.Services.AddScoped<IIncidentService, IncidentService>();
+builder.Services.AddScoped<IDailyStatsService, DailyStatsService>();
+builder.Services.AddScoped<IMonitorStatsService, MonitorStatsService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 // One checker for the whole app: it owns the shared HTTP clients.
-builder.Services.AddSingleton<IMonitorChecker, MonitorChecker>();
+builder.Services.AddSingleton<IMonitorCheckerService, MonitorCheckerService>();
 builder.Services.AddHostedService<MonitorWorker>();
-builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
 
 // Authentication: every request with "Authorization: Bearer <access token>" is checked against these rules.
 var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();

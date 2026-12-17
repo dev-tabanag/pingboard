@@ -14,6 +14,10 @@ namespace API.Services
         // A monitor goes Down after this many failed checks in a row (one failure can be a blip).
         private const int FailuresBeforeDown = 2;
 
+        // How far back to look for the first failed check of an outage (only matters for a monitor that was
+        // already Down with a very long streak before incidents existed).
+        private const int MaxFailuresToLookBack = 1000;
+
         // Extra time on top of the timeout before a leased monitor is handed out again.
         private const int LeaseGraceSeconds = 30;
 
@@ -106,9 +110,83 @@ namespace API.Services
                 monitor.NextCheckAt = now.AddSeconds(delaySeconds);
             }
 
+            // Incidents follow the status: Down opens one, recovering from Down resolves it. They are added to the
+            // same DbContext, so the CheckResult, the monitor and the incident are saved together below.
+            Guid? openedIncidentId = null;
+            Guid? resolvedIncidentId = null;
+
+            if (monitor.CurrentStatus == MonitorStatus.Down)
+            {
+                openedIncidentId = await OpenIncidentIfNeededAsync(monitor, outcome, now, cancellationToken);
+            }
+            else if (outcome.IsUp && previous == MonitorStatus.Down)
+            {
+                resolvedIncidentId = await ResolveOngoingIncidentAsync(monitor.Id, now, cancellationToken);
+            }
+
             await _context.SaveChangesAsync(cancellationToken);
 
-            return new MonitorStatusChange(monitor.Id, monitor.Name!, previous, monitor.CurrentStatus);
+            return new MonitorStatusChange(
+                monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
+        }
+
+        // Opens an incident for a Down monitor unless one is already ongoing (a monitor has at most one at a time).
+        // Returns the new incident's id, or null if nothing was opened.
+        private async Task<Guid?> OpenIncidentIfNeededAsync(UptimeMonitor monitor, CheckOutcome outcome, DateTime now, CancellationToken cancellationToken)
+        {
+            var alreadyOngoing = await _context.Incidents
+                .AnyAsync(i => i.MonitorId == monitor.Id && i.ResolvedAt == null, cancellationToken);
+            if (alreadyOngoing)
+            {
+                return null;
+            }
+
+            var incident = new Incident
+            {
+                Id = Guid.NewGuid(),
+                MonitorId = monitor.Id,
+                StartedAt = await FindOutageStartAsync(monitor, now, cancellationToken),
+                ErrorType = outcome.ErrorType,
+                ErrorMessage = outcome.ErrorMessage
+            };
+
+            _context.Incidents.Add(incident);
+            return incident.Id;
+        }
+
+        // The outage began at the first failed check of the current streak, not when the monitor was confirmed Down
+        // (that is one retry later). The deploy linking of a later step compares against this time.
+        // The failed checks before this one are still in the database; the current one is not saved yet.
+        private async Task<DateTime> FindOutageStartAsync(UptimeMonitor monitor, DateTime now, CancellationToken cancellationToken)
+        {
+            var earlierFailures = Math.Min(monitor.ConsecutiveFailures - 1, MaxFailuresToLookBack);
+            if (earlierFailures <= 0)
+            {
+                return now;
+            }
+
+            var earlierChecks = await _context.CheckResults
+                .Where(c => c.MonitorId == monitor.Id)
+                .OrderByDescending(c => c.CheckedAt)
+                .Take(earlierFailures)
+                .Select(c => c.CheckedAt)
+                .ToListAsync(cancellationToken);
+
+            return earlierChecks.Count > 0 ? earlierChecks.Min() : now;
+        }
+
+        // Marks the monitor's ongoing incident as resolved. Returns its id, or null if there was none.
+        private async Task<Guid?> ResolveOngoingIncidentAsync(Guid monitorId, DateTime now, CancellationToken cancellationToken)
+        {
+            var incident = await _context.Incidents
+                .FirstOrDefaultAsync(i => i.MonitorId == monitorId && i.ResolvedAt == null, cancellationToken);
+            if (incident is null)
+            {
+                return null;
+            }
+
+            incident.ResolvedAt = now;
+            return incident.Id;
         }
     }
 }

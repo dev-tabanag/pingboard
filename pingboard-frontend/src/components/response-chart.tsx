@@ -1,8 +1,11 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 type ResponseChartProps = {
-  // Response time in ms, one point per hour for the last 24 hours (oldest first). Null for an hour with no data.
+  // Response time in ms, oldest first. Null for a point with no data.
   series: (number | null)[]
+  // One label per point (tooltip and axis). Without it the points are read as hours: "3h ago", "now".
+  labels?: string[]
+  ariaLabel?: string
 }
 
 const hourLabel = (index: number, length: number) => {
@@ -11,11 +14,11 @@ const hourLabel = (index: number, length: number) => {
 }
 
 // Response-time chart. Colors come from CSS variables so it follows light and dark mode.
-const ResponseChart = ({ series }: ResponseChartProps) => {
-  const data = series.map((ms, index) => ({ label: hourLabel(index, series.length), ms }))
+const ResponseChart = ({ series, labels, ariaLabel = 'Response time over the last 24 hours' }: ResponseChartProps) => {
+  const data = series.map((ms, index) => ({ label: labels?.[index] ?? hourLabel(index, series.length), ms }))
 
   return (
-    <div className="h-64 w-full" role="img" aria-label="Response time over the last 24 hours">
+    <div className="h-64 w-full" role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
@@ -29,7 +32,9 @@ const ResponseChart = ({ series }: ResponseChartProps) => {
             dataKey="label"
             tickLine={false}
             axisLine={false}
-            interval={5}
+            // Hourly points show every 6th label; custom labels let the chart pick ones that fit.
+            interval={labels ? 'preserveStartEnd' : 5}
+            minTickGap={labels ? 32 : 5}
             tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
           />
           <YAxis
