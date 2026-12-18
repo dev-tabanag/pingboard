@@ -20,14 +20,17 @@ namespace API.Services
         private readonly TimeProvider _timeProvider;
         private readonly IHostEnvironment _environment;
         private readonly PlanLimitSettings _planLimits;
+        private readonly ILiveUpdateService _liveUpdates;
 
         public MonitorService(
             ApplicationDbContext context,
             IWorkspaceAccessService accessService,
             TimeProvider timeProvider,
             IHostEnvironment environment,
-            IOptions<PlanLimitSettings> planLimits)
+            IOptions<PlanLimitSettings> planLimits,
+            ILiveUpdateService liveUpdates)
         {
+            _liveUpdates = liveUpdates;
             _planLimits = planLimits.Value;
             _context = context;
             _accessService = accessService;
@@ -124,6 +127,7 @@ namespace API.Services
 
             _context.Monitors.Add(monitor);
             await _context.SaveChangesAsync(cancellationToken);
+            await NotifyChangedAsync(monitor);
 
             return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
         }
@@ -159,6 +163,7 @@ namespace API.Services
             }
 
             await _context.SaveChangesAsync(cancellationToken);
+            await NotifyChangedAsync(monitor);
 
             return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
         }
@@ -241,6 +246,7 @@ namespace API.Services
             // Check results, incidents and daily stats are removed with it (cascade).
             _context.Monitors.Remove(monitor);
             await _context.SaveChangesAsync(cancellationToken);
+            await NotifyChangedAsync(monitor, incidentsChanged: true);
 
             return ServiceResult.Ok();
         }
@@ -268,9 +274,22 @@ namespace API.Services
                 }
 
                 await _context.SaveChangesAsync(cancellationToken);
+                await NotifyChangedAsync(monitor);
             }
 
             return ServiceResult<MonitorResponseModel>.Ok(ToResponse(monitor, includeSecrets: true));
+        }
+
+        // Lets other members (and the user's other tabs) see the change without reloading.
+        private Task NotifyChangedAsync(UptimeMonitor monitor, bool incidentsChanged = false)
+        {
+            return _liveUpdates.MonitorChangedAsync(new MonitorChangedModel
+            {
+                WorkspaceId = monitor.WorkspaceId,
+                MonitorId = monitor.Id,
+                StatusChanged = true,
+                IncidentsChanged = incidentsChanged
+            });
         }
 
         // Owners and Admins can change monitors, and are the only ones who see headers and bodies.

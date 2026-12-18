@@ -15,7 +15,8 @@ It is a multi-tenant SaaS: users sign up, create a workspace (their company), an
 | Backend  | ASP.NET Core Web API (.NET 10), EF Core, PostgreSQL (Npgsql), JWT auth                      |
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, Axios, Recharts |
 | Database | PostgreSQL 17 in Docker                                                                     |
-| Planned  | SignalR live updates, GitHub webhooks, Stripe billing                                      |
+| Live     | SignalR (the server pushes monitor changes to the browser)                                  |
+| Planned  | GitHub webhooks, Stripe billing                                                             |
 
 ## Repository layout
 
@@ -42,6 +43,7 @@ pingboard/
 | Monitor worker: checks every active monitor, records results, Up/Down after 2 failures; live status, response time and detail page | Done, connected to the API |
 | Statistics and dashboard: uptime over 24 h / 7 d / 30 d / 90 d, response-time charts, daily uptime strip, workspace overview; daily rollup and retention job | Done, connected to the API |
 | Incidents: opened when a monitor goes Down, resolved on recovery; list and detail API | Done, connected to the API |
+| Live updates (SignalR): dashboard, monitors and incidents change without a reload | Done, connected to the API |
 | Alerts, GitHub deploys, status page, billing | Planned            |
 
 ## Quick start

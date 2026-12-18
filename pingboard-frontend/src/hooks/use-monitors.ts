@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useRefreshInterval } from '@/hooks/use-live-updates'
 import {
   createMonitor,
   deleteMonitor,
@@ -14,26 +15,27 @@ import type { StatsRange } from '@/types/stats'
 // Query hooks for one workspace's monitors. The key starts with the workspace id, so switching workspaces
 // never shows another workspace's monitors.
 
-// How often statuses are refreshed while a page is open, until live updates (SignalR) replace polling.
-const REFRESH_MS = 10_000
-
 // The statistics change slowly (and the 90 day range is the heaviest call), so they refresh less often.
 const STATS_REFRESH_MS = 30_000
 
 export function useMonitorsQuery(workspaceId: string) {
+  const refetchInterval = useRefreshInterval()
+
   return useQuery({
     queryKey: ['monitors', workspaceId],
     queryFn: () => getMonitors(workspaceId),
-    refetchInterval: REFRESH_MS,
+    refetchInterval,
   })
 }
 
 // The detail page's data. The key starts with 'monitors' too, so editing or deleting a monitor refreshes it.
 export function useMonitorChecksQuery(workspaceId: string, monitorId: string) {
+  const refetchInterval = useRefreshInterval()
+
   return useQuery({
     queryKey: ['monitors', workspaceId, monitorId, 'checks'],
     queryFn: () => getMonitorChecks(workspaceId, monitorId),
-    refetchInterval: REFRESH_MS,
+    refetchInterval,
   })
 }
 

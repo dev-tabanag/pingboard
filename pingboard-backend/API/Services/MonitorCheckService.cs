@@ -127,7 +127,7 @@ namespace API.Services
             await _context.SaveChangesAsync(cancellationToken);
 
             return new MonitorStatusChange(
-                monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
+                monitor.WorkspaceId, monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
         }
 
         // Opens an incident for a Down monitor unless one is already ongoing (a monitor has at most one at a time).

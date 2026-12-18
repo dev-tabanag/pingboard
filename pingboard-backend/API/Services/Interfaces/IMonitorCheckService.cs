@@ -23,6 +23,7 @@ namespace API.Services.Interfaces
     // OpenedIncidentId is set when this check opened an incident, ResolvedIncidentId when it resolved one.
     // The alerts and live updates of later steps use these.
     public record MonitorStatusChange(
+        Guid WorkspaceId,
         Guid MonitorId,
         string MonitorName,
         MonitorStatus Previous,

@@ -2,6 +2,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import AppLayout from '@/components/app-layout'
 import GuestRoute from '@/components/guest-route'
+import { LiveUpdatesProvider } from '@/components/live-updates-provider'
 import ProtectedRoute from '@/components/protected-route'
 import RequireWorkspace from '@/components/require-workspace'
 import LoginPage from '@/pages/auth/LoginPage'
@@ -40,7 +41,13 @@ const App = () => {
       <Route element={<ProtectedRoute />}>
         <Route path="/workspaces/new" element={<CreateWorkspacePage />} />
 
-        <Route element={<AppLayout />}>
+        <Route
+          element={
+            <LiveUpdatesProvider>
+              <AppLayout />
+            </LiveUpdatesProvider>
+          }
+        >
           <Route path="/account" element={<AccountPage />} />
 
           {/* Pages that show workspace data: a user without a workspace is sent to create one first */}

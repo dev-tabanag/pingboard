@@ -14,6 +14,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:5052',
+      // Live updates (SignalR) use a WebSocket, which the proxy must be told to pass on.
+      '/hubs': { target: 'http://localhost:5052', ws: true },
     },
   },
 })

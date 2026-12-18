@@ -81,7 +81,7 @@ Everything else needs `Authorization: Bearer <accessToken>`:
 
 Try them in Swagger UI (`/swagger`): log in, click **Authorize**, and paste the `accessToken` without the word "Bearer".
 
-Not built yet: email verification, password reset, incidents, alerts, GitHub webhooks, status pages, billing.
+Not built yet: email verification, password reset, alerts, GitHub webhooks, status pages, billing.
 
 ## Authentication
 
@@ -127,6 +127,10 @@ PostgreSQL 17, started from `docker-compose.yml` at the repo root (`docker compo
 - Three plans (Free, Pro, Business) are seeded with placeholder limits and prices.
 - The full entity list, indexes and delete behavior are described in [`CLAUDE.md`](CLAUDE.md).
 
-## Planned monitor behavior
+## Live updates
 
-The background worker runs inside the API: it picks active monitors whose `NextCheckAt` has passed, sends the HTTP request, and records a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks (the second check comes sooner than a full interval). Incidents are not built yet: when they are, going Down opens one, links the latest deploy from the 30 minutes before it, and sends alerts. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.
+`/hubs/live` is a SignalR hub. After every check, and when a monitor is added, edited, paused, resumed or deleted, the API sends `monitorChanged` (`workspaceId`, `monitorId`, `statusChanged`, `incidentsChanged`) to the workspace's current members. The message carries no monitor data; the client reloads it through the normal API. The hub needs the access token, sent as `access_token` in the query string for WebSockets, and closes the connection when the token expires.
+
+## Monitor behavior
+
+The background worker runs inside the API: it picks active monitors whose `NextCheckAt` has passed, sends the HTTP request, and records a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks (the second check comes sooner than a full interval). Going Down opens an incident, and recovering resolves it. Linking the latest deploy from the 30 minutes before it and sending alerts are not built yet. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Outlet } from 'react-router'
 import { Menu } from 'lucide-react'
 
+import LiveIndicator from '@/components/live-indicator'
 import Logo from '@/components/logo'
 import SidebarNav from '@/components/sidebar-nav'
 import ThemeMenu from '@/components/theme-menu'
@@ -53,6 +54,7 @@ const AppLayout = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <LiveIndicator />
             <ThemeMenu />
             <UserMenu />
           </div>
