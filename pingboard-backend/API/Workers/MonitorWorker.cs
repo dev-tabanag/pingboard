@@ -135,7 +135,7 @@ namespace API.Workers
                         change.MonitorName, change.Previous, change.Current);
                 }
 
-                // The incident itself was saved by RecordAsync. Alerts (step 10) hook in here.
+                // The incident and its alerts were saved by RecordAsync; the AlertWorker sends the alerts.
                 if (change.OpenedIncidentId is { } openedId)
                 {
                     _logger.LogWarning("Incident {IncidentId} opened for monitor {Name}.", openedId, change.MonitorName);

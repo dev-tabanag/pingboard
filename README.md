@@ -44,7 +44,8 @@ pingboard/
 | Statistics and dashboard: uptime over 24 h / 7 d / 30 d / 90 d, response-time charts, daily uptime strip, workspace overview; daily rollup and retention job | Done, connected to the API |
 | Incidents: opened when a monitor goes Down, resolved on recovery; list and detail API | Done, connected to the API |
 | Live updates (SignalR): dashboard, monitors and incidents change without a reload | Done, connected to the API |
-| Alerts, GitHub deploys, status page, billing | Planned            |
+| Email alerts when a monitor goes down and recovers, with a manageable alert list | Done, connected to the API |
+| GitHub deploys, status page, billing, Discord/webhook alerts | Planned            |
 
 ## Quick start
 

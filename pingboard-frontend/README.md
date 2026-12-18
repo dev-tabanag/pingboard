@@ -38,6 +38,7 @@ The dev server (normally `http://localhost:5173`) proxies `/api` and `/hubs` (We
 | `/incidents`, `/incidents/:id` | Incidents | Signed in     | Backend API, live             |
 | `/team`, `/workspace`| Team, workspace     | Signed in     | Backend API                   |
 | `/account`           | Account settings    | Signed in     | Backend API (`/api/users/me`) |
+| `/alerts`            | Alert list          | Owner, Admin  | Backend API                   |
 | `/deploys`           | Deploys             | Signed in     | **Sample data**               |
 | `/status-pages`      | Status pages        | Signed in     | **Sample data**               |
 

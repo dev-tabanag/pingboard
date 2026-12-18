@@ -33,9 +33,9 @@ pingboard/
     │   ├── Services/               # Business logic (implementations)
     │   │   └── Interfaces/         # Service interfaces (IUserService, ...)
     │   ├── Settings/               # Options classes bound from appsettings (JwtSettings, SmtpSettings, FrontendSettings)
-    │   ├── EmailTemplates/         # EmailLayout (shared look) + one builder per email (invitation, member removed)
+    │   ├── EmailTemplates/         # EmailLayout (shared look) + one builder per email (invitation, member removed, monitor alert)
     │   ├── Utilities/              # ServiceResult/ServiceError, extensions, helpers
-    │   ├── Workers/                # Background jobs: MonitorWorker (checks), MaintenanceWorker (daily rollup + retention)
+    │   ├── Workers/                # Background jobs: MonitorWorker (checks), AlertWorker (emails), MaintenanceWorker (rollup + retention)
     │   └── Program.cs
     └── DataAccess/                 # Class library, referenced by API
         ├── Entities/               # Entity classes (data annotations)
@@ -180,6 +180,13 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - Auth: the token comes in the `access_token` query string, accepted only for paths under `/hubs`. Don't turn on request logging that records query strings. `CloseOnAuthenticationExpiration` closes a connection when its token expires and the client reconnects with a fresh one.
 - **One API instance:** a message only reaches browsers connected to the instance that sent it. Running several needs a backplane (e.g. Redis); until then the app's once-a-minute polling covers the gap.
 
+## Email alerts (built, step 10)
+- **Alert list:** `AlertChannel` rows of type `Email` (Discord/Webhook not built). `/api/workspaces/{id}/alert-channels` (Owner or Admin): list, add, `PUT {id}` `{ isActive }`, delete. Normalized, unique per workspace, at most 10 (any address is allowed, so the cap limits misuse).
+- **Kept in step with people** (`Utilities/AlertEmailExtensions`): a new workspace lists its owner (the `AddEmailAlerts` migration did the same for older ones); removing a member, leaving or deleting an account removes that address; changing an account email moves it.
+- **Outbox:** `RecordAsync` adds one `AlertLog` per active channel with `NextAttemptAt = now`, saved with the incident (`Utilities/AlertQueueExtensions`). "Recovered" rows are only made for channels whose "down" was sent or is still waiting. Unique (IncidentId, AlertChannelId, Event).
+- **Sending:** `Workers/AlertWorker` calls `IAlertDeliveryService.SendNextAsync`: claim with `FOR UPDATE SKIP LOCKED` and a 120 s lease, send, record `Success`/`Error`/`SentAt`. Failures retry with doubling delays up to `AlertWorker:MaxAttempts`. A "recovered" waits while its "down" is pending. Delivery is at least once (a crash right after sending can repeat an email).
+- The email leaves out the URL's query string. Its link is `/incidents/{id}?workspace={id}` so the app opens the right workspace.
+
 ## Core behavior
 **Monitor worker**
 - Runs continuously. Selects active monitors where `NextCheckAt <= now`.
@@ -245,7 +252,8 @@ Run from repo root:
 - Step 7 done: statistics and dashboard API, plus the maintenance job (see Statistics and dashboard). Tested end to end against real Postgres: 40 days of seeded history compared with independent SQL for every range (uptime, average, maximum, p95), the rollup and the retention delete (including a day split by the retention cutoff, a day beyond the catch-up window that must never be deleted, and newest days not rolled up yet), idempotent re-runs, incident downtime, dashboard counts and rows, an empty workspace, tenant isolation (404s), bad range (400) and auth (401).
 - Step 8 done: the React Incidents page is connected (list with filters and paging, detail page, sidebar badge, incidents on the monitor page and dashboard); see `pingboard-frontend/CLAUDE.md`. Tested in headless Chrome against the real API and database (desktop, phone and dark mode, no console errors).
 - Step 9 done: SignalR live updates (see Live updates; the client side is in `pingboard-frontend/CLAUDE.md`). Tested end to end against a throwaway Postgres database with a SignalR client (auth, tenant isolation, removed member, every trigger) and in headless Chrome with two tabs (updates in under a second, token expiry, server restart, phone width).
-- Next: email alerts (10), GitHub deploys and linking (11: `SuspectedDeployId` stays null until then), public status page (12).
+- Step 10 done: email alerts (see Email alerts). Tested end to end against a throwaway Postgres database and a local fake SMTP server (the migration backfill, roles, down/recovered, retries, ordering, giving up, restart, slow mail, member changes) and in headless Chrome.
+- Next: GitHub deploys and linking (11: `SuspectedDeployId` stays null until then), public status page (12).
 
 ## Working preferences
 - Keep responses direct and to the point.

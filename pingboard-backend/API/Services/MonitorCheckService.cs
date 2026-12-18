@@ -151,6 +151,7 @@ namespace API.Services
             };
 
             _context.Incidents.Add(incident);
+            await _context.QueueDownAlertsAsync(monitor.WorkspaceId, incident.Id, now, cancellationToken);
             return incident.Id;
         }
 
@@ -186,6 +187,7 @@ namespace API.Services
             }
 
             incident.ResolvedAt = now;
+            await _context.QueueRecoveryAlertsAsync(incident.Id, now, cancellationToken);
             return incident.Id;
         }
     }

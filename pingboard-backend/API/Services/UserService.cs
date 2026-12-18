@@ -82,6 +82,7 @@ namespace API.Services
                     return ServiceResult<UserResponseModel>.Fail(EmailTaken);
                 }
 
+                await _context.ChangeAlertEmailAsync(userId, user.Email!, email, cancellationToken);
                 user.Email = email;
                 user.EmailVerified = false;
             }
@@ -152,6 +153,16 @@ namespace API.Services
                 .ToListAsync(cancellationToken);
 
             _context.Invitations.RemoveRange(sentInvitations);
+
+            var workspaceIds = await _context.WorkspaceMembers
+                .Where(m => m.UserId == userId)
+                .Select(m => m.WorkspaceId)
+                .ToListAsync(cancellationToken);
+            foreach (var workspaceId in workspaceIds)
+            {
+                await _context.RemoveAlertEmailAsync(workspaceId, user.Email!, cancellationToken);
+            }
+
             _context.Users.Remove(user);
             await _context.SaveChangesAsync(cancellationToken);
 

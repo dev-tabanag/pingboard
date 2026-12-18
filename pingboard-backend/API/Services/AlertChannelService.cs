@@ -1,0 +1,161 @@
+using API.Models;
+using API.Services.Interfaces;
+using API.Utilities;
+using DataAccess;
+using DataAccess.Entities;
+using DataAccess.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace API.Services
+{
+    public class AlertChannelService : IAlertChannelService
+    {
+        // Alerts can go to any address, so the list is kept short to stop it being used to send mail in bulk.
+        private const int MaxChannelsPerWorkspace = 10;
+
+        private static readonly ServiceError ChannelNotFound = ServiceError.NotFound("Alert address not found.");
+        private static readonly ServiceError AlreadyListed = ServiceError.Conflict("This address is already on the alert list.");
+
+        private readonly ApplicationDbContext _context;
+        private readonly IWorkspaceAccessService _accessService;
+
+        public AlertChannelService(ApplicationDbContext context, IWorkspaceAccessService accessService)
+        {
+            _context = context;
+            _accessService = accessService;
+        }
+
+        public async Task<ServiceResult<List<AlertChannelResponseModel>>> GetAllAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<List<AlertChannelResponseModel>>.Fail(access.Error!);
+            }
+
+            var channels = await _context.AlertChannels
+                .AsNoTracking()
+                .Where(c => c.WorkspaceId == workspaceId && c.Type == AlertChannelType.Email)
+                .OrderBy(c => c.Target)
+                .Select(c => new
+                {
+                    Channel = c,
+                    LastAlert = c.AlertLogs.Where(l => l.SentAt != null).OrderByDescending(l => l.SentAt).FirstOrDefault()
+                })
+                .ToListAsync(cancellationToken);
+
+            return ServiceResult<List<AlertChannelResponseModel>>.Ok(
+                channels.Select(c => ToResponse(c.Channel, c.LastAlert)).ToList());
+        }
+
+        public async Task<ServiceResult<AlertChannelResponseModel>> CreateAsync(Guid userId, Guid workspaceId, CreateAlertChannelRequestModel request, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(access.Error!);
+            }
+
+            var email = EmailNormalizer.Normalize(request.Email);
+            var existing = await _context.AlertChannels
+                .Where(c => c.WorkspaceId == workspaceId && c.Type == AlertChannelType.Email)
+                .Select(c => c.Target)
+                .ToListAsync(cancellationToken);
+
+            if (existing.Contains(email))
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(AlreadyListed);
+            }
+
+            if (existing.Count >= MaxChannelsPerWorkspace)
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(ServiceError.Conflict(
+                    $"A workspace can have up to {MaxChannelsPerWorkspace} alert addresses. Remove one first."));
+            }
+
+            var channel = new AlertChannel
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspaceId,
+                Type = AlertChannelType.Email,
+                Target = email,
+                IsActive = true
+            };
+            _context.AlertChannels.Add(channel);
+
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // The same address was added at the same moment (the unique index).
+                return ServiceResult<AlertChannelResponseModel>.Fail(AlreadyListed);
+            }
+
+            return ServiceResult<AlertChannelResponseModel>.Ok(ToResponse(channel, null));
+        }
+
+        public async Task<ServiceResult<AlertChannelResponseModel>> SetActiveAsync(Guid userId, Guid workspaceId, Guid channelId, bool isActive, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(access.Error!);
+            }
+
+            var channel = await FindAsync(workspaceId, channelId, cancellationToken);
+            if (channel is null)
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(ChannelNotFound);
+            }
+
+            channel.IsActive = isActive;
+            await _context.SaveChangesAsync(cancellationToken);
+
+            var lastAlert = await _context.AlertLogs
+                .AsNoTracking()
+                .Where(l => l.AlertChannelId == channelId && l.SentAt != null)
+                .OrderByDescending(l => l.SentAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return ServiceResult<AlertChannelResponseModel>.Ok(ToResponse(channel, lastAlert));
+        }
+
+        public async Task<ServiceResult> DeleteAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult.Fail(access.Error!);
+            }
+
+            var channel = await FindAsync(workspaceId, channelId, cancellationToken);
+            if (channel is null)
+            {
+                return ServiceResult.Fail(ChannelNotFound);
+            }
+
+            _context.AlertChannels.Remove(channel);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult.Ok();
+        }
+
+        // Filtering by workspace means another workspace's channel is simply "not found".
+        private Task<AlertChannel?> FindAsync(Guid workspaceId, Guid channelId, CancellationToken cancellationToken) =>
+            _context.AlertChannels.FirstOrDefaultAsync(c => c.Id == channelId && c.WorkspaceId == workspaceId, cancellationToken);
+
+        private static AlertChannelResponseModel ToResponse(AlertChannel channel, AlertLog? lastAlert)
+        {
+            return new AlertChannelResponseModel
+            {
+                Id = channel.Id,
+                Email = channel.Target!,
+                IsActive = channel.IsActive,
+                LastAlertAt = lastAlert?.SentAt,
+                LastAlertSucceeded = lastAlert?.Success
+            };
+        }
+    }
+}

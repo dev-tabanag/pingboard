@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Activity, Building2, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+import { Activity, Bell, Building2, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
 
 import WorkspaceSwitcher from '@/components/workspace-switcher'
 import { useOngoingIncidentCountQuery } from '@/hooks/use-incidents'
@@ -10,6 +10,8 @@ type NavItem = {
   label: string
   to: string
   icon: ComponentType<{ className?: string }>
+  // Only shown to owners and admins.
+  managersOnly?: boolean
 }
 
 // Add new app pages to MAIN_LINKS; they also need a route in App.tsx.
@@ -17,6 +19,7 @@ const MAIN_LINKS: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
   { label: 'Monitors', to: '/monitors', icon: Activity },
   { label: 'Incidents', to: '/incidents', icon: TriangleAlert },
+  { label: 'Alerts', to: '/alerts', icon: Bell, managersOnly: true },
   { label: 'Deploys', to: '/deploys', icon: Rocket },
   { label: 'Status pages', to: '/status-pages', icon: Globe },
   { label: 'Team', to: '/team', icon: Users },
@@ -57,12 +60,13 @@ const SidebarLink = ({ item, badge = 0, onNavigate }: { item: NavItem; badge?: n
 const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
   const { activeWorkspace } = useWorkspace()
   const ongoingIncidents = useOngoingIncidentCountQuery(activeWorkspace?.id ?? '').data ?? 0
+  const canManage = activeWorkspace?.role === 'Owner' || activeWorkspace?.role === 'Admin'
 
   return (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
       <WorkspaceSwitcher onNavigate={onNavigate} />
 
-      {MAIN_LINKS.map((item) => (
+      {MAIN_LINKS.filter((item) => !item.managersOnly || canManage).map((item) => (
         <SidebarLink
           key={item.to}
           item={item}

@@ -56,7 +56,11 @@ namespace API.Services
         public async Task<ServiceResult<WorkspaceResponseModel>> CreateAsync(Guid userId, CreateWorkspaceRequestModel request, CancellationToken cancellationToken = default)
         {
             // The access token stays valid for up to an hour after the account is deleted.
-            if (!await _context.Users.AnyAsync(u => u.Id == userId, cancellationToken))
+            var ownerEmail = await _context.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (ownerEmail is null)
             {
                 return ServiceResult<WorkspaceResponseModel>.Fail(ServiceError.NotFound("User not found."));
             }
@@ -82,6 +86,8 @@ namespace API.Services
             });
 
             _context.Workspaces.Add(workspace);
+            // Alerts work without any setup: the owner is on the list from the start.
+            _context.AddAlertEmail(workspace.Id, ownerEmail);
             await _context.SaveChangesAsync(cancellationToken);
 
             // Read it back so the response includes the plan name.

@@ -10,7 +10,11 @@ namespace DataAccess.Configurations
         {
             builder.Property(l => l.Event).HasConversion<string>().HasMaxLength(50);
 
-            builder.HasIndex(l => l.IncidentId);
+            // One alert per incident, channel and event, so nobody is told the same thing twice.
+            builder.HasIndex(l => new { l.IncidentId, l.AlertChannelId, l.Event }).IsUnique();
+
+            // The alert worker only looks for rows that still have to be sent.
+            builder.HasIndex(l => l.NextAttemptAt).HasFilter("\"NextAttemptAt\" IS NOT NULL");
 
             builder.HasOne(l => l.Incident)
                 .WithMany(i => i.AlertLogs)

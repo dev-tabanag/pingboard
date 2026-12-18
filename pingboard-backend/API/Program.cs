@@ -45,6 +45,11 @@ builder.Services.AddOptions<MonitorWorkerSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.AddOptions<AlertWorkerSettings>()
+    .Bind(builder.Configuration.GetSection(AlertWorkerSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
 // Services. They query ApplicationDbContext (DataAccess) directly.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
@@ -66,6 +71,9 @@ builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 builder.Services.AddSingleton<IMonitorCheckerService, MonitorCheckerService>();
 builder.Services.AddHostedService<MonitorWorker>();
 builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
+builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
+builder.Services.AddHostedService<AlertWorker>();
 builder.Services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
 
 // Live updates: the server pushes "this monitor changed" to the browsers of the workspace's members.

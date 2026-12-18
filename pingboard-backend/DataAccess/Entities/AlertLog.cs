@@ -3,6 +3,8 @@ using DataAccess.Enums;
 
 namespace DataAccess.Entities
 {
+    // One alert for one channel. It is saved together with the incident as "waiting to be sent", and the alert worker
+    // fills in how sending it went.
     public class AlertLog
     {
         [Required]
@@ -22,8 +24,14 @@ namespace DataAccess.Entities
 
         public string? Error { get; set; }
 
-        [Required]
-        public DateTime SentAt { get; set; }
+        // How many times sending has been tried.
+        public int Attempts { get; set; }
+
+        // When to try (again). Null once there is nothing left to do: sent, given up or skipped.
+        public DateTime? NextAttemptAt { get; set; }
+
+        // The last time sending was tried. Null while it has not been tried yet.
+        public DateTime? SentAt { get; set; }
 
         public Incident? Incident { get; set; }
         public AlertChannel? AlertChannel { get; set; }

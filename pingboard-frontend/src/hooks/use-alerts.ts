@@ -1,0 +1,41 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createAlertChannel, deleteAlertChannel, getAlertChannels, setAlertChannelActive } from '@/services/alerts'
+
+// Query hooks for one workspace's alert list. The key starts with 'alerts' and the workspace id.
+
+// Alerts are sent in the background, so the "last alert" lines are refreshed now and then.
+const REFRESH_MS = 15_000
+
+// Only owners and admins may see the list; pass `enabled: false` for everyone else.
+export function useAlertChannelsQuery(workspaceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['alerts', workspaceId],
+    queryFn: () => getAlertChannels(workspaceId),
+    refetchInterval: REFRESH_MS,
+    enabled,
+  })
+}
+
+// Every change reloads the list, so it always shows what the server has.
+function useAlertMutation<TVariables>(workspaceId: string, mutationFn: (variables: TVariables) => Promise<unknown>) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['alerts', workspaceId] }),
+  })
+}
+
+export function useCreateAlertChannel(workspaceId: string) {
+  return useAlertMutation(workspaceId, (email: string) => createAlertChannel(workspaceId, email))
+}
+
+export function useSetAlertChannelActive(workspaceId: string) {
+  return useAlertMutation(workspaceId, ({ channelId, isActive }: { channelId: string; isActive: boolean }) =>
+    setAlertChannelActive(workspaceId, channelId, isActive),
+  )
+}
+
+export function useDeleteAlertChannel(workspaceId: string) {
+  return useAlertMutation(workspaceId, (channelId: string) => deleteAlertChannel(workspaceId, channelId))
+}

@@ -55,6 +55,10 @@ export function useRemoveMember(workspaceId: string) {
 
   return useMutation({
     mutationFn: (userId: string) => removeMember(workspaceId, userId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['members', workspaceId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['members', workspaceId] })
+      // Their address also leaves the alert list.
+      queryClient.invalidateQueries({ queryKey: ['alerts', workspaceId] })
+    },
   })
 }
