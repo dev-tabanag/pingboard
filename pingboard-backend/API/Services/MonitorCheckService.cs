@@ -141,11 +141,15 @@ namespace API.Services
                 return null;
             }
 
+            var startedAt = await FindOutageStartAsync(monitor, now, cancellationToken);
             var incident = new Incident
             {
                 Id = Guid.NewGuid(),
                 MonitorId = monitor.Id,
-                StartedAt = await FindOutageStartAsync(monitor, now, cancellationToken),
+                StartedAt = startedAt,
+                SuspectedDeployId = monitor.GitHubRepositoryId is { } repositoryId
+                    ? await _context.FindSuspectedDeployIdAsync(repositoryId, startedAt, cancellationToken)
+                    : null,
                 ErrorType = outcome.ErrorType,
                 ErrorMessage = outcome.ErrorMessage
             };

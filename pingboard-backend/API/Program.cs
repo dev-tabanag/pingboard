@@ -50,6 +50,12 @@ builder.Services.AddOptions<AlertWorkerSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.AddOptions<EncryptionSettings>()
+    .Bind(builder.Configuration.GetSection(EncryptionSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddOptions<GitHubSettings>().Bind(builder.Configuration.GetSection(GitHubSettings.SectionName));
+
 // Services. They query ApplicationDbContext (DataAccess) directly.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
@@ -74,6 +80,9 @@ builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
 builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
 builder.Services.AddHostedService<AlertWorker>();
+builder.Services.AddSingleton<ISecretProtectorService, SecretProtectorService>();
+builder.Services.AddScoped<IGitHubRepositoryService, GitHubRepositoryService>();
+builder.Services.AddScoped<IGitHubWebhookService, GitHubWebhookService>();
 builder.Services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
 
 // Live updates: the server pushes "this monitor changed" to the browsers of the workspace's members.

@@ -1,6 +1,6 @@
 // Temporary sample data so the new pages can be reviewed before the API exists.
 // Replace each export with calls from src/services/ (and TanStack Query hooks) when the endpoints are built.
-import type { Deploy, GitHubRepository, Incident } from '@/types/incident'
+import type { Incident } from '@/types/incident'
 import type { Monitor } from '@/types/monitor'
 import type { StatusPage } from '@/types/status-page'
 
@@ -16,11 +16,6 @@ const series = (seed: number, base: number, spread: number, spikeAt?: number) =>
 }
 
 const days = (downDays: number[]) => Array.from({ length: 30 }, (_, i) => !downDays.includes(i))
-
-export const SAMPLE_REPOSITORIES: GitHubRepository[] = [
-  { id: 'repo-1', owner: 'acme', name: 'api', trackedBranch: 'main', lastDeployLabel: '2 hours ago' },
-  { id: 'repo-2', owner: 'acme', name: 'website', trackedBranch: 'main', lastDeployLabel: 'Yesterday' },
-]
 
 export const SAMPLE_MONITORS: Monitor[] = [
   {
@@ -96,61 +91,6 @@ export const SAMPLE_MONITORS: Monitor[] = [
     history: days([4, 5]),
     responseSeries: series(67, 75, 12),
     repositoryId: 'repo-1',
-  },
-]
-
-export const SAMPLE_DEPLOYS: Deploy[] = [
-  {
-    id: 'deploy-1',
-    repositoryId: 'repo-1',
-    source: 'DeploymentStatus',
-    environment: 'production',
-    commitSha: 'a1b2c3d',
-    commitMessage: 'update auth middleware',
-    authorName: 'Angel Reyes',
-    branch: 'main',
-    deployedLabel: '2 hours ago',
-  },
-  {
-    id: 'deploy-2',
-    repositoryId: 'repo-1',
-    source: 'Push',
-    commitSha: '9f8e7d6',
-    commitMessage: 'fix pagination on /users',
-    authorName: 'Maya Chen',
-    branch: 'main',
-    deployedLabel: '5 hours ago',
-  },
-  {
-    id: 'deploy-3',
-    repositoryId: 'repo-2',
-    source: 'Push',
-    commitSha: '3c4d5e6',
-    commitMessage: 'new pricing page copy',
-    authorName: 'Jordan Lee',
-    branch: 'main',
-    deployedLabel: 'Yesterday',
-  },
-  {
-    id: 'deploy-4',
-    repositoryId: 'repo-1',
-    source: 'DeploymentStatus',
-    environment: 'production',
-    commitSha: '7a8b9c0',
-    commitMessage: 'bump database pool size',
-    authorName: 'Angel Reyes',
-    branch: 'main',
-    deployedLabel: '3 days ago',
-  },
-  {
-    id: 'deploy-5',
-    repositoryId: 'repo-2',
-    source: 'Push',
-    commitSha: 'e1f2a3b',
-    commitMessage: 'compress hero images',
-    authorName: 'Maya Chen',
-    branch: 'main',
-    deployedLabel: '4 days ago',
   },
 ]
 

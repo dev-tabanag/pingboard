@@ -12,7 +12,9 @@ namespace API.EmailTemplates
         string Error,
         DateTime StartedAt,
         DateTime? ResolvedAt,
-        string IncidentUrl);
+        string IncidentUrl,
+        // The deploy suspected of causing the outage, as one line. Null when there is none.
+        string? LikelyCause = null);
 
     // The "your monitor is down" and "your monitor recovered" emails.
     public static class MonitorAlertEmailTemplate
@@ -35,6 +37,13 @@ namespace API.EmailTemplates
                 new EmailDetail(errorLabel, alert.Error),
                 new EmailDetail("Down since", Format(alert.StartedAt))
             ];
+            var causeLine = string.Empty;
+            if (alert.LikelyCause is not null)
+            {
+                details.Add(new EmailDetail("Likely cause", OneLine(alert.LikelyCause)));
+                causeLine = $"Likely cause: {OneLine(alert.LikelyCause)}";
+            }
+
             var recoveredLine = string.Empty;
             if (!isDown)
             {
@@ -61,6 +70,7 @@ namespace API.EmailTemplates
 Monitor: {name} ({url})
 {errorLabel}: {alert.Error}
 Down since: {Format(alert.StartedAt)}
+{causeLine}
 {recoveredLine}
 
 View the incident: {alert.IncidentUrl}

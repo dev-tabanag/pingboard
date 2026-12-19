@@ -5,9 +5,7 @@ type DeploySummaryProps = {
     commitSha: string
     commitMessage: string
     authorName: string
-    // Only on the sample deploys.
-    deployedLabel?: string
-    // Only on real deploys: turns the commit hash into a link to the commit.
+    // Turns the commit hash into a link to the commit.
     commitUrl?: string
   }
   note?: string
@@ -38,7 +36,7 @@ const DeploySummary = ({ deploy, note }: DeploySummaryProps) => {
         </p>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {deploy.authorName}
-          {note ? ` · ${note}` : deploy.deployedLabel ? ` · ${deploy.deployedLabel}` : ''}
+          {note ? ` · ${note}` : ''}
         </p>
       </div>
     </div>

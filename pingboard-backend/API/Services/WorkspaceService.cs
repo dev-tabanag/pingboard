@@ -132,6 +132,6 @@ namespace API.Services
         }
 
         private WorkspaceResponseModel ToModel(WorkspaceMember membership) =>
-            WorkspaceMapper.ToResponse(membership, _planLimits.GetMinIntervalSeconds(membership.Workspace!.Plan!));
+            WorkspaceMapper.ToResponse(membership, _planLimits);
     }
 }

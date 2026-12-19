@@ -155,8 +155,16 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - Pausing a Down monitor leaves its incident ongoing (it did not recover); deleting the monitor deletes its incidents (cascade).
 - `GET /api/workspaces/{id}/incidents` (any member, read only): `?status=All|Ongoing|Resolved&monitorId=&limit=50(1-100)&offset=0`, newest first. Returns `{ items, total, ongoingCount }`; `total` matches the filters, `ongoingCount` is the whole workspace. An unknown/foreign `monitorId` is 404, a bad `status` is 400.
 - `GET /api/workspaces/{id}/incidents/{incidentId}`: the incident plus the checks recorded while it lasted (newest first, max 100). An incident has no `WorkspaceId`; every query filters through `Monitor.WorkspaceId`, so another workspace's incident id is 404.
-- Items carry `monitorName`, `monitorUrl`, `isOngoing`, `durationSeconds` (so far, if ongoing), `errorType` and `suspectedDeploy` (always null until step 11 links deploys).
+- Items carry `monitorName`, `monitorUrl`, `isOngoing`, `durationSeconds` (so far, if ongoing), `errorType` and `suspectedDeploy` (null when no deploy is linked, see GitHub deploys).
 - No migration was needed: the `Incidents` table and its indexes came with `InitialCreate`.
+
+## GitHub deploys (built, step 11)
+- **Repositories:** `/api/workspaces/{id}/repositories` (list any member; connect, edit, new secret, delete Owner or Admin; at most 10; names unique ignoring case). Edit sends `trackedBranch` and the full `monitorIds` list (same workspace only; a monitor has one repository). `GET .../deploys` lists the newest ones.
+- **Secrets:** random 32 bytes (hex), shown once, stored AES-GCM encrypted (`ISecretProtectorService`, `Encryption:Key`), never logged.
+- **Webhook:** `POST /api/webhooks/github/{repositoryId}`, anonymous, raw body (form binding disabled so form-encoded deliveries keep their bytes), 5 MB limit. Signature first, then `repository.full_name`, then the event. Delivery ids are stored as `{repositoryId}:{delivery}` in ProcessedWebhookEvents, saved with the deploy.
+- **What counts:** a push to the tracked branch (head commit). A successful `deployment_status` for a known commit, the tracked branch, or a production deployment by SHA; preview environments are ignored. `DeployedAt` is when PingBoard received it. A deploy already blamed for an incident is not changed.
+- **Linking:** when an incident opens, `DeployLinkExtensions.FindSuspectedDeployIdAsync` picks the latest deploy of the monitor's repository in the 30 minutes before `StartedAt`. The down email shows it as "Likely cause".
+- **Plan:** `PlanLimitSettings.AllowsGitHub` (checked on connect). `PlanLimits:EnforceGitHubIntegration` is false in Development.
 
 ## Statistics and dashboard (built, step 7)
 - `GET /api/workspaces/{id}/monitors/{monitorId}/stats?range=Last24Hours|Last7Days|Last30Days|Last90Days` (any member; bad range 400; foreign/unknown monitor 404). Returns `uptimePercent`, `totalChecks`, `failedChecks`, `averageResponseTimeMs`, `maxResponseTimeMs`, `p95ResponseTimeMs`, `incidentCount`, `downtimeSeconds`, `responseTimes` (chart points) and `dailyUptime` (the strip).
@@ -253,7 +261,8 @@ Run from repo root:
 - Step 8 done: the React Incidents page is connected (list with filters and paging, detail page, sidebar badge, incidents on the monitor page and dashboard); see `pingboard-frontend/CLAUDE.md`. Tested in headless Chrome against the real API and database (desktop, phone and dark mode, no console errors).
 - Step 9 done: SignalR live updates (see Live updates; the client side is in `pingboard-frontend/CLAUDE.md`). Tested end to end against a throwaway Postgres database with a SignalR client (auth, tenant isolation, removed member, every trigger) and in headless Chrome with two tabs (updates in under a second, token expiry, server restart, phone width).
 - Step 10 done: email alerts (see Email alerts). Tested end to end against a throwaway Postgres database and a local fake SMTP server (the migration backfill, roles, down/recovered, retries, ordering, giving up, restart, slow mail, member changes) and in headless Chrome.
-- Next: GitHub deploys and linking (11: `SuspectedDeployId` stays null until then), public status page (12).
+- Step 11 done: GitHub webhook, deploys and incident linking (see GitHub deploys). Tested end to end against a throwaway Postgres database with signed, simulated webhooks and in headless Chrome. Not yet tried with a real GitHub repository (needs a tunnel).
+- Next: public status page (12).
 
 ## Working preferences
 - Keep responses direct and to the point.

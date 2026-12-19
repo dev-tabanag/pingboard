@@ -10,6 +10,8 @@ export type Workspace = {
   // The plan's limits, used to explain what the user can create.
   maxMonitors: number
   minIntervalSeconds: number
+  // Whether GitHub repositories can be connected (a plan feature).
+  gitHubIntegration: boolean
   createdAt: string
 }
 

@@ -56,7 +56,10 @@ namespace API.Services
                     l.Incident.ErrorType,
                     l.Incident.ErrorMessage,
                     l.Incident.StartedAt,
-                    l.Incident.ResolvedAt
+                    l.Incident.ResolvedAt,
+                    DeploySha = l.Incident.SuspectedDeploy!.CommitSha,
+                    DeployMessage = l.Incident.SuspectedDeploy.CommitMessage,
+                    DeployAuthor = l.Incident.SuspectedDeploy.AuthorName
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -79,7 +82,10 @@ namespace API.Services
                 details.ErrorMessage ?? details.ErrorType.ToString(),
                 details.StartedAt,
                 alert.Event == AlertEvent.Recovered ? details.ResolvedAt : null,
-                $"{_frontendSettings.BaseUrl.TrimEnd('/')}/incidents/{alert.IncidentId}?workspace={details.WorkspaceId}"));
+                $"{_frontendSettings.BaseUrl.TrimEnd('/')}/incidents/{alert.IncidentId}?workspace={details.WorkspaceId}",
+                details.DeploySha is null
+                    ? null
+                    : $"{details.DeploySha[..7]} \"{details.DeployMessage}\" by {details.DeployAuthor}"));
 
             var sent = await _emailSender.SendAsync(message, cancellationToken);
 

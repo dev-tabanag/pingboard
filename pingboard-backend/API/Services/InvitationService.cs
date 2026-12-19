@@ -239,7 +239,7 @@ namespace API.Services
                 return ServiceResult<WorkspaceResponseModel>.Fail(access.Error!);
             }
 
-            return ServiceResult<WorkspaceResponseModel>.Ok(WorkspaceMapper.ToResponse(access.Value!, _planLimits.GetMinIntervalSeconds(access.Value!.Workspace!.Plan!)));
+            return ServiceResult<WorkspaceResponseModel>.Ok(WorkspaceMapper.ToResponse(access.Value!, _planLimits));
         }
 
         // Finds an invitation by the token from its link. Accepted and expired invitations count as "not found".
