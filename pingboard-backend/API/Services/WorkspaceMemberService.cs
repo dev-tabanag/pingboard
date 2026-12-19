@@ -117,6 +117,13 @@ namespace API.Services
             var workspaceName = access.Value!.Workspace!.Name!;
 
             _context.WorkspaceMembers.Remove(member);
+
+            var memberEmail = removedEmail ?? await _context.Users
+                .Where(u => u.Id == memberUserId)
+                .Select(u => u.Email!)
+                .FirstAsync(cancellationToken);
+            await _context.RemoveAlertEmailAsync(workspaceId, memberEmail, cancellationToken);
+
             await _context.SaveChangesAsync(cancellationToken);
 
             // The removal already happened, so a failed email is only logged by the sender and does not undo it.

@@ -17,6 +17,11 @@ namespace API.Settings
         // When false, a monitor can check as often as every 10 seconds whatever the plan says.
         public bool EnforceMinInterval { get; set; } = true;
 
+        // When false, every plan may connect GitHub repositories.
+        public bool EnforceGitHubIntegration { get; set; } = true;
+
+        public bool AllowsGitHub(Plan plan) => !EnforceGitHubIntegration || plan.GitHubIntegration;
+
         // The smallest check interval this workspace may use.
         public int GetMinIntervalSeconds(Plan plan) =>
             EnforceMinInterval ? plan.MinIntervalSeconds : Math.Min(plan.MinIntervalSeconds, DevelopmentMinIntervalSeconds);

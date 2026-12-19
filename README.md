@@ -15,7 +15,8 @@ It is a multi-tenant SaaS: users sign up, create a workspace (their company), an
 | Backend  | ASP.NET Core Web API (.NET 10), EF Core, PostgreSQL (Npgsql), JWT auth                      |
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, Axios, Recharts |
 | Database | PostgreSQL 17 in Docker                                                                     |
-| Planned  | SignalR live updates, GitHub webhooks, Stripe billing                                      |
+| Live     | SignalR (the server pushes monitor changes to the browser)                                  |
+| Planned  | Stripe billing                                                             |
 
 ## Repository layout
 
@@ -35,14 +36,17 @@ pingboard/
 | Users: profile, change password, delete account             | Done                                    |
 | Frontend: homepage, login, register, dashboard, account, dark mode | Done, connected to the API       |
 | Frontend: Incidents (list, detail, filters, sidebar badge)  | Done, connected to the API              |
-| Frontend: Deploys, Status pages                             | Preview with sample data (not connected) |
+| Frontend: Status pages                                      | Preview with sample data (not connected) |
 | Workspaces and membership check (create, list, rename, delete; frontend switcher and settings) | Done, connected to the API |
 | Invitations by email (SMTP) and team management (members, roles, remove, leave) | Done, connected to the API |
 | Monitors: add, edit, pause/resume, delete, plan limits (frontend and API) | Done, connected to the API |
 | Monitor worker: checks every active monitor, records results, Up/Down after 2 failures; live status, response time and detail page | Done, connected to the API |
 | Statistics and dashboard: uptime over 24 h / 7 d / 30 d / 90 d, response-time charts, daily uptime strip, workspace overview; daily rollup and retention job | Done, connected to the API |
 | Incidents: opened when a monitor goes Down, resolved on recovery; list and detail API | Done, connected to the API |
-| Alerts, GitHub deploys, status page, billing | Planned            |
+| Live updates (SignalR): dashboard, monitors and incidents change without a reload | Done, connected to the API |
+| Email alerts when a monitor goes down and recovers, with a manageable alert list | Done, connected to the API |
+| GitHub deploys: signed webhooks, deploy list, and incidents linked to the deploy that went out just before | Done, connected to the API |
+| Status page, billing, Discord/webhook alerts | Planned            |
 
 ## Quick start
 
@@ -62,6 +66,12 @@ It listens on host port **5433** (database and user `pingboard`), so it won't cl
 dotnet ef database update -p DataAccess -s API
 ```
 
+The API also needs an encryption key for webhook secrets in `API/appsettings.Development.json` (not in git). Make one with `openssl rand -base64 32`:
+
+```json
+"Encryption": { "Key": "<32 random bytes, Base64>" }
+```
+
 **3. Run the API** (from `pingboard-backend/`)
 
 ```bash
@@ -76,6 +86,10 @@ The API is at `http://localhost:5052`, and Swagger UI at `http://localhost:5052/
 npm install
 npm run dev
 ```
+
+### Receiving real GitHub webhooks locally
+
+GitHub can't reach `localhost`, so give the API a public address with a tunnel, for example `cloudflared tunnel --url http://localhost:5052`. Run the API with the `http` profile (the `https` one redirects the tunnel's requests, which GitHub doesn't follow), set `"GitHub": { "PublicApiUrl": "https://<your-tunnel>" }` in `appsettings.Development.json`, restart, and copy the webhook address and secret from the Deploys page into the repository's webhook settings.
 
 Open the URL Vite prints (normally `http://localhost:5173`). The dev server proxies `/api` to the API on port 5052, so no extra setup is needed.
 

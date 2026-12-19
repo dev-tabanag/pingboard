@@ -1,4 +1,5 @@
 using System.Text;
+using API.Hubs;
 using API.Services;
 using API.Services.Interfaces;
 using API.Settings;
@@ -6,6 +7,7 @@ using API.Utilities;
 using API.Workers;
 using DataAccess;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -43,6 +45,17 @@ builder.Services.AddOptions<MonitorWorkerSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.AddOptions<AlertWorkerSettings>()
+    .Bind(builder.Configuration.GetSection(AlertWorkerSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddOptions<EncryptionSettings>()
+    .Bind(builder.Configuration.GetSection(EncryptionSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddOptions<GitHubSettings>().Bind(builder.Configuration.GetSection(GitHubSettings.SectionName));
+
 // Services. They query ApplicationDbContext (DataAccess) directly.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
@@ -64,7 +77,18 @@ builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 builder.Services.AddSingleton<IMonitorCheckerService, MonitorCheckerService>();
 builder.Services.AddHostedService<MonitorWorker>();
 builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
+builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
+builder.Services.AddHostedService<AlertWorker>();
+builder.Services.AddSingleton<ISecretProtectorService, SecretProtectorService>();
+builder.Services.AddScoped<IGitHubRepositoryService, GitHubRepositoryService>();
+builder.Services.AddScoped<IGitHubWebhookService, GitHubWebhookService>();
 builder.Services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
+
+// Live updates: the server pushes "this monitor changed" to the browsers of the workspace's members.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
+builder.Services.AddScoped<ILiveUpdateService, LiveUpdateService>();
 
 // Authentication: every request with "Authorization: Bearer <access token>" is checked against these rules.
 var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();
@@ -85,6 +109,22 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        // Browsers can't set the Authorization header on a WebSocket, so SignalR sends the token in the query
+        // string. It is only accepted there for the hubs, never for the normal API.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = token;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -119,5 +159,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// A connection is closed when its access token expires; the web app then reconnects with a fresh one.
+app.MapHub<LiveHub>(LiveHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

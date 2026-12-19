@@ -2,18 +2,6 @@ import type { CheckErrorType, CheckResult } from '@/types/monitor'
 
 export type DeploySource = 'Push' | 'DeploymentStatus'
 
-export type Deploy = {
-  id: string
-  repositoryId: string
-  source: DeploySource
-  environment?: string
-  commitSha: string
-  commitMessage: string
-  authorName: string
-  branch: string
-  deployedLabel: string
-}
-
 export type ErrorType = 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus'
 
 export type Incident = {
@@ -31,20 +19,12 @@ export type Incident = {
   deployGapLabel?: string
 }
 
-export type GitHubRepository = {
-  id: string
-  owner: string
-  name: string
-  trackedBranch: string
-  lastDeployLabel: string
-}
-
 // ---- What the incidents API returns (pingboard-backend/API/Models/IncidentResponseModel and friends).
 // `Incident` above is the sample-data shape that the preview pages still use.
 
 export type IncidentStatusFilter = 'All' | 'Ongoing' | 'Resolved'
 
-// The deploy an incident is linked to. Always null until the GitHub integration exists.
+// The deploy an incident is linked to.
 export type SuspectedDeploy = {
   id: string
   commitSha: string

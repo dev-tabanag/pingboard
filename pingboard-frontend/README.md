@@ -4,7 +4,7 @@ React single-page app for PingBoard. For the project overview and how to start e
 
 ## Stack
 
-React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui (Base UI), React Router, TanStack Query, Axios, Recharts, lucide-react. SignalR (`@microsoft/signalr`) is installed for the planned live updates.
+React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui (Base UI), React Router, TanStack Query, Axios, Recharts, lucide-react. SignalR (`@microsoft/signalr`) keeps monitor and incident data current.
 
 ## Getting started
 
@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-The dev server (normally `http://localhost:5173`) proxies `/api` to the backend on `http://localhost:5052`, so start the API first for login and account features to work.
+The dev server (normally `http://localhost:5173`) proxies `/api` and `/hubs` (WebSocket) to the backend on `http://localhost:5052`, so start the API first for login and account features to work.
 
 | Command           | What it does                   |
 | ----------------- | ------------------------------ |
@@ -32,13 +32,15 @@ The dev server (normally `http://localhost:5173`) proxies `/api` to the backend 
 | -------------------- | ------------------- | ------------- | ----------------------------- |
 | `/`                  | Homepage (landing)  | Public        | Static                        |
 | `/login`, `/register`| Auth pages          | Signed out    | Backend API                   |
-| `/dashboard`         | Dashboard           | Signed in     | Static checklist              |
+| `/invite`            | Accept invitation   | Public        | Backend API                   |
+| `/dashboard`         | Dashboard           | Signed in     | Backend API, live             |
+| `/monitors`, `/monitors/:id` | Monitors    | Signed in     | Backend API, live             |
+| `/incidents`, `/incidents/:id` | Incidents | Signed in     | Backend API, live             |
+| `/team`, `/workspace`| Team, workspace     | Signed in     | Backend API                   |
 | `/account`           | Account settings    | Signed in     | Backend API (`/api/users/me`) |
-| `/monitors`, `/monitors/:id` | Monitors    | Signed in     | **Sample data**               |
-| `/incidents`         | Incidents           | Signed in     | **Sample data**               |
+| `/alerts`            | Alert list          | Owner, Admin  | Backend API                   |
 | `/deploys`           | Deploys             | Signed in     | **Sample data**               |
 | `/status-pages`      | Status pages        | Signed in     | **Sample data**               |
-| `/team`              | Team                | Signed in     | **Sample data**               |
 
 Pages marked sample data are previews: they use `src/data/sample-data.ts`, show a "Preview with sample data" banner, and don't save anything. To connect one when its backend endpoint exists, add the call in `src/services/`, a TanStack Query hook in `src/hooks/`, swap the sample import in the page, and remove the banner.
 

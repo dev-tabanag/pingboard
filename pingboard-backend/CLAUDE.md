@@ -28,13 +28,14 @@ pingboard/
     ├── Dockerfile                  # Builds the API image (build context = this folder)
     ├── API/                        # Startup project
     │   ├── Controllers/            # Thin controllers
+    │   ├── Hubs/                   # SignalR hubs (LiveHub)
     │   ├── Models/                 # Request/response models: data only, no logic
     │   ├── Services/               # Business logic (implementations)
     │   │   └── Interfaces/         # Service interfaces (IUserService, ...)
     │   ├── Settings/               # Options classes bound from appsettings (JwtSettings, SmtpSettings, FrontendSettings)
-    │   ├── EmailTemplates/         # EmailLayout (shared look) + one builder per email (invitation, member removed)
+    │   ├── EmailTemplates/         # EmailLayout (shared look) + one builder per email (invitation, member removed, monitor alert)
     │   ├── Utilities/              # ServiceResult/ServiceError, extensions, helpers
-    │   ├── Workers/                # Background jobs: MonitorWorker (checks), MaintenanceWorker (daily rollup + retention)
+    │   ├── Workers/                # Background jobs: MonitorWorker (checks), AlertWorker (emails), MaintenanceWorker (rollup + retention)
     │   └── Program.cs
     └── DataAccess/                 # Class library, referenced by API
         ├── Entities/               # Entity classes (data annotations)
@@ -140,7 +141,7 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 ## Monitor worker (built, step 5)
 - `Workers/MonitorWorker` (a `BackgroundService`) polls every `MonitorWorker:PollIntervalSeconds` (default 2), takes only as many due monitors as there are free slots (`MaxConcurrentChecks`, default 20), and runs the checks in parallel. Turn it off with `MonitorWorker:Enabled=false` (useful in tests that create monitors).
 - `IMonitorCheckService.ClaimDueAsync` selects due active monitors with `FOR UPDATE SKIP LOCKED` in a transaction and leases them (`NextCheckAt = now + timeout + 30s`), so several API instances never check the same monitor. A crashed instance's monitors are simply checked again when the lease runs out. `RecordAsync` saves the `CheckResult`, updates `CurrentStatus` / `ConsecutiveFailures` / `LastCheckedAt` and schedules `NextCheckAt`.
-- Status rule: success resets failures and sets Up. A failure increments; Down only at 2 in a row. After the first failure the next check comes after `min(interval, RetryDelaySeconds=30)` to confirm it quickly. `RecordAsync` returns a `MonitorStatusChange` (with `OpenedIncidentId` / `ResolvedIncidentId`); the worker logs it. Incidents (step 6) are opened and resolved inside `RecordAsync` itself, see Incidents.
+- Status rule: success resets failures and sets Up. A failure increments; Down only at 2 in a row. After the first failure the next check comes after `min(interval, RetryDelaySeconds=30)` to confirm it quickly. `RecordAsync` returns a `MonitorStatusChange` (with `OpenedIncidentId` / `ResolvedIncidentId`); the worker logs it. Incidents (step 6) are opened and resolved inside `RecordAsync` itself, see Incidents. The worker then sends the live update (see Live updates).
 - `IMonitorCheckerService` (`MonitorCheckerService`, singleton, two shared `HttpClient`s: follow redirects or not, max 5): sends the method/headers/body, 'PingBoard-Monitor/1.0' user agent, per-monitor timeout, reads only the headers. Up = status equals `ExpectedStatusCode`. Failures are classified: `Timeout`, `Dns`, `ConnectionRefused`, `Ssl` (certificates are validated), `UnexpectedStatus`, `Blocked`, `Other`, each with a short message.
 - SSRF: the checker does its own connect (`SocketsHttpHandler.ConnectCallback`): it resolves the name, refuses private/internal addresses (`MonitorInputValidator.IsInternalAddress`), then connects to that exact IP, IPv4 first with 5 s per address. Redirect hops go through the same callback. Outside Development a name that resolves to 127.0.0.1 (e.g. `localtest.me`) or a redirect into a private address gives `Blocked`. Development allows internal addresses.
 - `GET .../monitors/{id}/checks?limit=50` (any member): 24 h uptime %, average response, 24 hourly averages for the chart, and the newest checks. `MonitorResponseModel` also carries `lastStatusCode`, `lastResponseTimeMs`, `lastErrorMessage`.
@@ -154,8 +155,16 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - Pausing a Down monitor leaves its incident ongoing (it did not recover); deleting the monitor deletes its incidents (cascade).
 - `GET /api/workspaces/{id}/incidents` (any member, read only): `?status=All|Ongoing|Resolved&monitorId=&limit=50(1-100)&offset=0`, newest first. Returns `{ items, total, ongoingCount }`; `total` matches the filters, `ongoingCount` is the whole workspace. An unknown/foreign `monitorId` is 404, a bad `status` is 400.
 - `GET /api/workspaces/{id}/incidents/{incidentId}`: the incident plus the checks recorded while it lasted (newest first, max 100). An incident has no `WorkspaceId`; every query filters through `Monitor.WorkspaceId`, so another workspace's incident id is 404.
-- Items carry `monitorName`, `monitorUrl`, `isOngoing`, `durationSeconds` (so far, if ongoing), `errorType` and `suspectedDeploy` (always null until step 11 links deploys).
+- Items carry `monitorName`, `monitorUrl`, `isOngoing`, `durationSeconds` (so far, if ongoing), `errorType` and `suspectedDeploy` (null when no deploy is linked, see GitHub deploys).
 - No migration was needed: the `Incidents` table and its indexes came with `InitialCreate`.
+
+## GitHub deploys (built, step 11)
+- **Repositories:** `/api/workspaces/{id}/repositories` (list any member; connect, edit, new secret, delete Owner or Admin; at most 10; names unique ignoring case). Edit sends `trackedBranch` and the full `monitorIds` list (same workspace only; a monitor has one repository). `GET .../deploys` lists the newest ones.
+- **Secrets:** random 32 bytes (hex), shown once, stored AES-GCM encrypted (`ISecretProtectorService`, `Encryption:Key`), never logged.
+- **Webhook:** `POST /api/webhooks/github/{repositoryId}`, anonymous, raw body (form binding disabled so form-encoded deliveries keep their bytes), 5 MB limit. Signature first, then `repository.full_name`, then the event. Delivery ids are stored as `{repositoryId}:{delivery}` in ProcessedWebhookEvents, saved with the deploy.
+- **What counts:** a push to the tracked branch (head commit). A successful `deployment_status` for a known commit, the tracked branch, or a production deployment by SHA; preview environments are ignored. `DeployedAt` is when PingBoard received it. A deploy already blamed for an incident is not changed.
+- **Linking:** when an incident opens, `DeployLinkExtensions.FindSuspectedDeployIdAsync` picks the latest deploy of the monitor's repository in the 30 minutes before `StartedAt`. The down email shows it as "Likely cause".
+- **Plan:** `PlanLimitSettings.AllowsGitHub` (checked on connect). `PlanLimits:EnforceGitHubIntegration` is false in Development.
 
 ## Statistics and dashboard (built, step 7)
 - `GET /api/workspaces/{id}/monitors/{monitorId}/stats?range=Last24Hours|Last7Days|Last30Days|Last90Days` (any member; bad range 400; foreign/unknown monitor 404). Returns `uptimePercent`, `totalChecks`, `failedChecks`, `averageResponseTimeMs`, `maxResponseTimeMs`, `p95ResponseTimeMs`, `incidentCount`, `downtimeSeconds`, `responseTimes` (chart points) and `dailyUptime` (the strip).
@@ -170,6 +179,21 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - **Retention safety:** a raw check is only deleted when its day already has a `MonitorDailyStats` row, and the rollup upsert never replaces a day with a smaller count (the retention cutoff can fall in the middle of a day, so a re-roll would otherwise overwrite a complete day with what is left).
 - `MonitorDailyStats.AvgResponseTimeMs` / `MaxResponseTimeMs` are 0 on a day without a successful check (the columns aren't nullable); the reader treats `UpChecks = 0` as "no response time".
 - Not done: `MonitorDailyStats` rows are kept forever (about one row per monitor per day); pruning old ones isn't built.
+
+## Live updates (built, step 9)
+- `Hubs/LiveHub` (`/hubs/live`, `[Authorize]`, no methods) is server-to-client only. `ILiveUpdateService.MonitorChangedAsync` sends `monitorChanged` with a `MonitorChangedModel` (`workspaceId`, `monitorId`, `statusChanged`, `incidentsChanged`). Call it **after** the change is saved; it never throws.
+- Senders: `MonitorWorker` after every check, and `MonitorService` after create, update, pause, resume and delete.
+- **No SignalR groups:** each send reads the workspace's current members and uses `Clients.Users(...)` (`SubClaimUserIdProvider` maps a connection to the `sub` claim), so a removed member stops receiving at once, even on an open connection.
+- The message carries no monitor data: the app reloads through the normal API, so role rules (hidden headers/body) still apply.
+- Auth: the token comes in the `access_token` query string, accepted only for paths under `/hubs`. Don't turn on request logging that records query strings. `CloseOnAuthenticationExpiration` closes a connection when its token expires and the client reconnects with a fresh one.
+- **One API instance:** a message only reaches browsers connected to the instance that sent it. Running several needs a backplane (e.g. Redis); until then the app's once-a-minute polling covers the gap.
+
+## Email alerts (built, step 10)
+- **Alert list:** `AlertChannel` rows of type `Email` (Discord/Webhook not built). `/api/workspaces/{id}/alert-channels` (Owner or Admin): list, add, `PUT {id}` `{ isActive }`, delete. Normalized, unique per workspace, at most 10 (any address is allowed, so the cap limits misuse).
+- **Kept in step with people** (`Utilities/AlertEmailExtensions`): a new workspace lists its owner (the `AddEmailAlerts` migration did the same for older ones); removing a member, leaving or deleting an account removes that address; changing an account email moves it.
+- **Outbox:** `RecordAsync` adds one `AlertLog` per active channel with `NextAttemptAt = now`, saved with the incident (`Utilities/AlertQueueExtensions`). "Recovered" rows are only made for channels whose "down" was sent or is still waiting. Unique (IncidentId, AlertChannelId, Event).
+- **Sending:** `Workers/AlertWorker` calls `IAlertDeliveryService.SendNextAsync`: claim with `FOR UPDATE SKIP LOCKED` and a 120 s lease, send, record `Success`/`Error`/`SentAt`. Failures retry with doubling delays up to `AlertWorker:MaxAttempts`. A "recovered" waits while its "down" is pending. Delivery is at least once (a crash right after sending can repeat an email).
+- The email leaves out the URL's query string. Its link is `/incidents/{id}?workspace={id}` so the app opens the right workspace.
 
 ## Core behavior
 **Monitor worker**
@@ -235,7 +259,10 @@ Run from repo root:
 - Step 6 done: incidents (see Incidents). Tested end to end against real Postgres with a controllable local target: open after 2 failures, `StartedAt` = first failed check, no duplicates while Down, resolve on recovery, a second outage, Unknown -> Down, pause/delete behavior, filters, paging, tenant isolation (404s) and auth.
 - Step 7 done: statistics and dashboard API, plus the maintenance job (see Statistics and dashboard). Tested end to end against real Postgres: 40 days of seeded history compared with independent SQL for every range (uptime, average, maximum, p95), the rollup and the retention delete (including a day split by the retention cutoff, a day beyond the catch-up window that must never be deleted, and newest days not rolled up yet), idempotent re-runs, incident downtime, dashboard counts and rows, an empty workspace, tenant isolation (404s), bad range (400) and auth (401).
 - Step 8 done: the React Incidents page is connected (list with filters and paging, detail page, sidebar badge, incidents on the monitor page and dashboard); see `pingboard-frontend/CLAUDE.md`. Tested in headless Chrome against the real API and database (desktop, phone and dark mode, no console errors).
-- Next: SignalR live updates (9), email alerts (10), GitHub deploys and linking (11: `SuspectedDeployId` stays null until then), public status page (12).
+- Step 9 done: SignalR live updates (see Live updates; the client side is in `pingboard-frontend/CLAUDE.md`). Tested end to end against a throwaway Postgres database with a SignalR client (auth, tenant isolation, removed member, every trigger) and in headless Chrome with two tabs (updates in under a second, token expiry, server restart, phone width).
+- Step 10 done: email alerts (see Email alerts). Tested end to end against a throwaway Postgres database and a local fake SMTP server (the migration backfill, roles, down/recovered, retries, ordering, giving up, restart, slow mail, member changes) and in headless Chrome.
+- Step 11 done: GitHub webhook, deploys and incident linking (see GitHub deploys). Tested end to end against a throwaway Postgres database with signed, simulated webhooks and in headless Chrome. Not yet tried with a real GitHub repository (needs a tunnel).
+- Next: public status page (12).
 
 ## Working preferences
 - Keep responses direct and to the point.

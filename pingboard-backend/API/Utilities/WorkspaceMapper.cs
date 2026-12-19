@@ -1,4 +1,5 @@
 using API.Models;
+using API.Settings;
 using DataAccess.Entities;
 
 namespace API.Utilities
@@ -7,8 +8,8 @@ namespace API.Utilities
     public static class WorkspaceMapper
     {
         // Maps a membership (with its Workspace and Plan loaded) to the model that is safe to return.
-        // `minIntervalSeconds` is the effective minimum (see PlanLimitSettings.GetMinIntervalSeconds).
-        public static WorkspaceResponseModel ToResponse(WorkspaceMember member, int minIntervalSeconds)
+        // The limits come from `limits`, which knows which ones are switched off in development.
+        public static WorkspaceResponseModel ToResponse(WorkspaceMember member, PlanLimitSettings limits)
         {
             var workspace = member.Workspace!;
 
@@ -19,7 +20,8 @@ namespace API.Utilities
                 Role = member.Role,
                 PlanName = workspace.Plan!.Name!,
                 MaxMonitors = workspace.Plan.MaxMonitors,
-                MinIntervalSeconds = minIntervalSeconds,
+                MinIntervalSeconds = limits.GetMinIntervalSeconds(workspace.Plan),
+                GitHubIntegration = limits.AllowsGitHub(workspace.Plan),
                 CreatedAt = workspace.CreatedAt
             };
         }

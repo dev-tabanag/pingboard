@@ -46,7 +46,8 @@ namespace DataAccess.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WorkspaceId");
+                    b.HasIndex("WorkspaceId", "Type", "Target")
+                        .IsUnique();
 
                     b.ToTable("AlertChannels");
                 });
@@ -60,6 +61,9 @@ namespace DataAccess.Migrations
                     b.Property<Guid>("AlertChannelId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Error")
                         .HasColumnType("text");
 
@@ -71,7 +75,10 @@ namespace DataAccess.Migrations
                     b.Property<Guid>("IncidentId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("SentAt")
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("Success")
@@ -81,7 +88,11 @@ namespace DataAccess.Migrations
 
                     b.HasIndex("AlertChannelId");
 
-                    b.HasIndex("IncidentId");
+                    b.HasIndex("NextAttemptAt")
+                        .HasFilter("\"NextAttemptAt\" IS NOT NULL");
+
+                    b.HasIndex("IncidentId", "AlertChannelId", "Event")
+                        .IsUnique();
 
                     b.ToTable("AlertLogs");
                 });

@@ -49,6 +49,8 @@ Anonymous:
 | POST   | `/api/auth/refresh`  | Exchange a refresh token for new tokens       |
 | POST   | `/api/auth/logout`   | Revoke a refresh token (204)                  |
 
+| POST   | `/api/webhooks/github/{repositoryId}` | Called by GitHub. Proven by `X-Hub-Signature-256`, not by a login |
+
 Everything else needs `Authorization: Bearer <accessToken>`:
 
 | Method | Route                     | Description                                                     |
@@ -77,11 +79,17 @@ Everything else needs `Authorization: Bearer <accessToken>`:
 | DELETE | `/api/workspaces/{id}/monitors/{monitorId}` | Delete it with its history (Owner or Admin), 204 |
 | GET    | `/api/workspaces/{id}/monitors/{monitorId}/checks` | 24 h uptime and average response, hourly averages, and the newest checks (any member) |
 | POST   | `/api/workspaces/{id}/monitors/{monitorId}/pause` and `/resume` | Stop or restart checks (Owner or Admin) |
+| GET    | `/api/workspaces/{id}/repositories` | Connected GitHub repositories (any member; only Owners and Admins get the webhook address) |
+| POST   | `/api/workspaces/{id}/repositories` | Connect one (Owner or Admin, 201). Returns the webhook secret, shown only this once. 409 if the plan has no GitHub integration |
+| PUT    | `/api/workspaces/{id}/repositories/{repositoryId}` | Set the tracked branch and the linked monitors |
+| POST   | `/api/workspaces/{id}/repositories/{repositoryId}/secret` | Replace the webhook secret |
+| DELETE | `/api/workspaces/{id}/repositories/{repositoryId}` | Disconnect it and delete its deploys, 204 |
+| GET    | `/api/workspaces/{id}/deploys` | The newest deploys (`?limit=`, at most 100) |
 | POST   | `/api/invitations/accept` | Join a workspace with the token from the link. Must be signed in with the invited email |
 
 Try them in Swagger UI (`/swagger`): log in, click **Authorize**, and paste the `accessToken` without the word "Bearer".
 
-Not built yet: email verification, password reset, incidents, alerts, GitHub webhooks, status pages, billing.
+Not built yet: email verification, password reset, Discord and webhook alerts, status pages, billing.
 
 ## Authentication
 
@@ -101,6 +109,9 @@ Not built yet: email verification, password reset, incidents, alerts, GitHub web
 | `Smtp:Username`, `Smtp:Password`       | **Secret.** Locally use `dotnet user-secrets set "Smtp:Username" ...` / `"Smtp:Password"` from `API/` (for Gmail the password is an App Password). In production set `Smtp__Username` and `Smtp__Password`. Without them the API runs, but invitation emails are not sent and the app shows the link to copy instead. |
 | `MonitorWorker:Enabled`, `PollIntervalSeconds`, `MaxConcurrentChecks`, `RetryDelaySeconds` | The background worker that checks monitors. Defaults: on, 2, 20, 30. |
 | `PlanLimits:EnforceMemberLimit`, `EnforceMinInterval` | Default true. `appsettings.Development.json` turns `EnforceMinInterval` off so intervals can be 10 s while developing. |
+| `PlanLimits:EnforceGitHubIntegration`  | Default true. Set false locally to use GitHub deploys on the Free plan. |
+| `Encryption:Key`                       | **Secret.** 32 random bytes, Base64; encrypts webhook secrets. Set in `appsettings.Development.json` locally and `Encryption__Key` in production. The app fails at startup without it. If it changes, every repository needs a new secret. |
+| `GitHub:PublicApiUrl`                  | The address GitHub reaches the API at (a tunnel or your domain), used in the webhook address shown to users. Empty = the address of the request. |
 | `Frontend:BaseUrl`                     | Address of the web app, used for links in emails. Default `http://localhost:5173`; set `Frontend__BaseUrl` in production. |
 | `Jwt:SecretKey`                        | At least 32 characters. The development key is in `appsettings.Development.json`. **In production set `Jwt__SecretKey`.** The app fails at startup if it is missing. |
 
@@ -127,6 +138,14 @@ PostgreSQL 17, started from `docker-compose.yml` at the repo root (`docker compo
 - Three plans (Free, Pro, Business) are seeded with placeholder limits and prices.
 - The full entity list, indexes and delete behavior are described in [`CLAUDE.md`](CLAUDE.md).
 
-## Planned monitor behavior
+## Live updates
 
-The background worker runs inside the API: it picks active monitors whose `NextCheckAt` has passed, sends the HTTP request, and records a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks (the second check comes sooner than a full interval). Incidents are not built yet: when they are, going Down opens one, links the latest deploy from the 30 minutes before it, and sends alerts. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.
+`/hubs/live` is a SignalR hub. After every check, and when a monitor is added, edited, paused, resumed or deleted, the API sends `monitorChanged` (`workspaceId`, `monitorId`, `statusChanged`, `incidentsChanged`) to the workspace's current members. The message carries no monitor data; the client reloads it through the normal API. The hub needs the access token, sent as `access_token` in the query string for WebSockets, and closes the connection when the token expires.
+
+## Email alerts
+
+Each workspace has an alert list, managed by its Owner and Admins at `/api/workspaces/{id}/alert-channels` (list, add, turn on/off, remove; at most 10 addresses). The owner is on it from the start, and removing a member removes their address. When an incident opens or resolves, the emails are queued in the database with it and sent by a background worker (`AlertWorker` settings), which retries failures. They need the `Smtp` settings below.
+
+## Monitor behavior
+
+The background worker runs inside the API: it picks active monitors whose `NextCheckAt` has passed, sends the HTTP request, and records a `CheckResult`. A monitor goes **Down** after 2 consecutive failed checks (the second check comes sooner than a full interval). Going Down opens an incident, and recovering resolves it. Both send email alerts. Linking the latest deploy from the 30 minutes before it is not built yet. See [`CLAUDE.md`](CLAUDE.md) for the details and build order.

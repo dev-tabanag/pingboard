@@ -10,6 +10,8 @@ namespace DataAccess.Configurations
         {
             builder.Property(c => c.Type).HasConversion<string>().HasMaxLength(50);
 
+            builder.HasIndex(c => new { c.WorkspaceId, c.Type, c.Target }).IsUnique();
+
             builder.HasOne(c => c.Workspace)
                 .WithMany(w => w.AlertChannels)
                 .HasForeignKey(c => c.WorkspaceId)

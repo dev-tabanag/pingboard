@@ -1,3 +1,4 @@
+using API.Models;
 using API.Services.Interfaces;
 using API.Settings;
 using DataAccess.Entities;
@@ -122,22 +123,38 @@ namespace API.Workers
                 // Saved even while the app is stopping, so a finished check is not thrown away.
                 var change = await checks.RecordAsync(monitor.Id, outcome, CancellationToken.None);
 
-                if (change is not null && change.Previous != change.Current)
+                // Null when the monitor was deleted while it was being checked.
+                if (change is null)
+                {
+                    return;
+                }
+
+                if (change.Previous != change.Current)
                 {
                     _logger.LogInformation("Monitor {Name} changed from {Previous} to {Current}.",
                         change.MonitorName, change.Previous, change.Current);
                 }
 
-                // The incident itself was saved by RecordAsync. Alerts (step 10) and live updates (step 9) hook in here.
-                if (change?.OpenedIncidentId is { } openedId)
+                // The incident and its alerts were saved by RecordAsync; the AlertWorker sends the alerts.
+                if (change.OpenedIncidentId is { } openedId)
                 {
                     _logger.LogWarning("Incident {IncidentId} opened for monitor {Name}.", openedId, change.MonitorName);
                 }
 
-                if (change?.ResolvedIncidentId is { } resolvedId)
+                if (change.ResolvedIncidentId is { } resolvedId)
                 {
                     _logger.LogInformation("Incident {IncidentId} resolved for monitor {Name}.", resolvedId, change.MonitorName);
                 }
+
+                // Sent after every check, so response times and "last checked" stay current in the browser.
+                var liveUpdates = scope.ServiceProvider.GetRequiredService<ILiveUpdateService>();
+                await liveUpdates.MonitorChangedAsync(new MonitorChangedModel
+                {
+                    WorkspaceId = change.WorkspaceId,
+                    MonitorId = change.MonitorId,
+                    StatusChanged = change.Previous != change.Current,
+                    IncidentsChanged = change.OpenedIncidentId is not null || change.ResolvedIncidentId is not null
+                });
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

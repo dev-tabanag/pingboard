@@ -20,6 +20,8 @@ namespace API.Models
 
         public int MinIntervalSeconds { get; set; }
 
+        public bool GitHubIntegration { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }

@@ -18,11 +18,12 @@ const LikelyCause = ({ incident }: { incident: WorkspaceIncident }) => {
         <DeploySummary deploy={deploy} note={`${formatDuration(gapSeconds)} before the incident`} />
       ) : (
         <p className="text-sm text-muted-foreground">
-          No deploy is linked to this incident. Once a GitHub repository is connected on the{' '}
+          No deploy went out in the 30 minutes before this outage, or the monitor is not linked to a repository. Link one
+          on the{' '}
           <Link to="/deploys" className="underline underline-offset-2 hover:text-foreground">
             Deploys
           </Link>{' '}
-          page, the deploy that went live right before an outage shows up here.
+          page.
         </p>
       )}
     </div>

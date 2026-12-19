@@ -4,6 +4,7 @@ import { Check, ChevronRight } from 'lucide-react'
 import DashboardOverview from '@/components/dashboard-overview'
 import { useAuth } from '@/hooks/use-auth'
 import { useDashboardQuery } from '@/hooks/use-dashboard'
+import { useRepositoriesQuery } from '@/hooks/use-deploys'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { getErrorMessage } from '@/lib/api-error'
 import { getFirstName } from '@/lib/user'
@@ -18,8 +19,8 @@ type Step = {
   preview?: boolean
 }
 
-// `hasMonitors` is true once the workspace has a monitor, which ticks the monitor step off.
-const getSteps = (hasMonitors: boolean): Step[] => [
+// The monitor and GitHub steps tick off once the workspace has a monitor or a repository.
+const getSteps = (hasMonitors: boolean, hasRepository: boolean): Step[] => [
   {
     title: 'Create your account',
     description: 'You’re signed in and ready to go.',
@@ -45,9 +46,8 @@ const getSteps = (hasMonitors: boolean): Step[] => [
   {
     title: 'Connect GitHub',
     description: 'Link a repository so incidents point to the deploy that came right before them.',
-    done: false,
+    done: hasRepository,
     to: '/deploys',
-    preview: true,
   },
   {
     title: 'Publish a status page',
@@ -62,11 +62,12 @@ const DashboardPage = () => {
   const { user } = useAuth()
   const { activeWorkspace } = useWorkspace()
   const dashboard = useDashboardQuery(activeWorkspace?.id ?? '')
+  const repositories = useRepositoriesQuery(activeWorkspace?.id ?? '')
 
   if (!user || !activeWorkspace) return null
 
   const hasMonitors = (dashboard.data?.monitors.total ?? 0) > 0
-  const steps = getSteps(hasMonitors)
+  const steps = getSteps(hasMonitors, (repositories.data?.length ?? 0) > 0)
   const completed = steps.filter((step) => step.done).length
 
   return (

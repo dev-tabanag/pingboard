@@ -127,7 +127,7 @@ namespace API.Services
             await _context.SaveChangesAsync(cancellationToken);
 
             return new MonitorStatusChange(
-                monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
+                monitor.WorkspaceId, monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
         }
 
         // Opens an incident for a Down monitor unless one is already ongoing (a monitor has at most one at a time).
@@ -141,16 +141,21 @@ namespace API.Services
                 return null;
             }
 
+            var startedAt = await FindOutageStartAsync(monitor, now, cancellationToken);
             var incident = new Incident
             {
                 Id = Guid.NewGuid(),
                 MonitorId = monitor.Id,
-                StartedAt = await FindOutageStartAsync(monitor, now, cancellationToken),
+                StartedAt = startedAt,
+                SuspectedDeployId = monitor.GitHubRepositoryId is { } repositoryId
+                    ? await _context.FindSuspectedDeployIdAsync(repositoryId, startedAt, cancellationToken)
+                    : null,
                 ErrorType = outcome.ErrorType,
                 ErrorMessage = outcome.ErrorMessage
             };
 
             _context.Incidents.Add(incident);
+            await _context.QueueDownAlertsAsync(monitor.WorkspaceId, incident.Id, now, cancellationToken);
             return incident.Id;
         }
 
@@ -186,6 +191,7 @@ namespace API.Services
             }
 
             incident.ResolvedAt = now;
+            await _context.QueueRecoveryAlertsAsync(incident.Id, now, cancellationToken);
             return incident.Id;
         }
     }
