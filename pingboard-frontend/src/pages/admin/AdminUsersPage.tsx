@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { AdminCard, Badge, ErrorText, PageTitle } from '@/components/admin/admin-ui'
 import DataTable, { type Column } from '@/components/admin/data-table'
 import TablePagination from '@/components/admin/table-pagination'
@@ -8,10 +9,24 @@ import { Button } from '@/components/ui/button'
 import { useAdminUsersQuery, useSetUserSuspended } from '@/hooks/use-admin'
 import { useAuth } from '@/hooks/use-auth'
 import { useConfirmTarget } from '@/hooks/use-confirm-target'
+import { useCsvExport } from '@/hooks/use-csv-export'
 import { useTableState } from '@/hooks/use-table-state'
+import type { CsvColumn } from '@/lib/csv'
+import { getAdminUsers } from '@/services/admin'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatDate, formatDateTime, formatTimeAgo } from '@/lib/format'
 import type { AdminUser } from '@/types/admin'
+
+const CSV_COLUMNS: CsvColumn<AdminUser>[] = [
+  { header: 'Name', value: (user) => user.fullName },
+  { header: 'Email', value: (user) => user.email },
+  { header: 'Status', value: (user) => (user.isSuspended ? 'Suspended' : 'Active') },
+  { header: 'Super admin', value: (user) => (user.isPlatformAdmin ? 'Yes' : 'No') },
+  { header: 'Email verified', value: (user) => (user.emailVerified ? 'Yes' : 'No') },
+  { header: 'Workspaces', value: (user) => user.workspaceCount },
+  { header: 'Last active', value: (user) => user.lastActiveAt },
+  { header: 'Joined', value: (user) => user.createdAt },
+]
 
 type Filter = '' | 'active' | 'suspended' | 'admins'
 
@@ -20,6 +35,7 @@ const AdminUsersPage = () => {
   const table = useTableState({ sort: 'joined', dir: 'desc' })
   const users = useAdminUsersQuery(table.query)
   const setSuspended = useSetUserSuspended()
+  const csv = useCsvExport('users', CSV_COLUMNS, getAdminUsers, table.query)
   const dialog = useConfirmTarget<AdminUser>()
 
   const handleConfirm = (user: AdminUser) => {
@@ -30,7 +46,12 @@ const AdminUsersPage = () => {
   }
 
   const columns: Column<AdminUser>[] = [
-    { key: 'name', header: 'Name', sortKey: 'name', cell: (user) => <span className="font-medium">{user.fullName}</span> },
+    { key: 'name', header: 'Name', sortKey: 'name', cell: (user) => (
+        <Link to={`/admin/users/${user.id}`} className="font-medium underline-offset-4 hover:underline">
+          {user.fullName}
+        </Link>
+      ),
+    },
     { key: 'email', header: 'Email', sortKey: 'email', cell: (user) => <span className="text-muted-foreground">{user.email}</span> },
     {
       key: 'status',
@@ -74,7 +95,7 @@ const AdminUsersPage = () => {
       {users.isError && <ErrorText message={getErrorMessage(users.error)} />}
 
       <AdminCard>
-        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search by name or email">
+        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search by name or email" onExport={csv.run} isExporting={csv.isExporting} exportError={csv.error}>
           <SegmentedControl<Filter>
             label="Show"
             value={table.filter as Filter}

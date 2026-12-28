@@ -5,13 +5,26 @@ import TablePagination from '@/components/admin/table-pagination'
 import TableToolbar from '@/components/admin/table-toolbar'
 import SegmentedControl from '@/components/segmented-control'
 import { useAdminIncidentsQuery } from '@/hooks/use-admin'
+import { useCsvExport } from '@/hooks/use-csv-export'
 import { useTableState } from '@/hooks/use-table-state'
 import { incidentDuration } from '@/lib/admin-incident'
+import type { CsvColumn } from '@/lib/csv'
+import { getAdminIncidents } from '@/services/admin'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatDateTime, formatTimeAgo } from '@/lib/format'
 import type { AdminIncident } from '@/types/admin'
 
 type Filter = '' | 'Ongoing' | 'Resolved'
+
+const CSV_COLUMNS: CsvColumn<AdminIncident>[] = [
+  { header: 'Monitor', value: (incident) => incident.monitorName },
+  { header: 'Address', value: (incident) => incident.monitorUrl },
+  { header: 'Workspace', value: (incident) => incident.workspaceName },
+  { header: 'Status', value: (incident) => (incident.resolvedAt ? 'Resolved' : 'Ongoing') },
+  { header: 'Started', value: (incident) => incident.startedAt },
+  { header: 'Resolved', value: (incident) => incident.resolvedAt },
+  { header: 'Error', value: (incident) => [incident.errorType, incident.errorMessage].filter(Boolean).join(': ') },
+]
 
 const columns: Column<AdminIncident>[] = [
   {
@@ -55,6 +68,7 @@ const columns: Column<AdminIncident>[] = [
 const AdminIncidentsPage = () => {
   const table = useTableState({ sort: 'started', dir: 'desc' })
   const incidents = useAdminIncidentsQuery(table.query)
+  const csv = useCsvExport('incidents', CSV_COLUMNS, getAdminIncidents, table.query)
 
   return (
     <>
@@ -63,7 +77,7 @@ const AdminIncidentsPage = () => {
       {incidents.isError && <ErrorText message={getErrorMessage(incidents.error)} />}
 
       <AdminCard>
-        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search monitor, address, workspace or error">
+        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search monitor, address, workspace or error" onExport={csv.run} isExporting={csv.isExporting} exportError={csv.error}>
           <SegmentedControl<Filter>
             label="Status"
             value={table.filter as Filter}

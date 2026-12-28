@@ -5,8 +5,10 @@ import {
   getAdminIncidents,
   getAdminOverview,
   getAdminPlans,
+  getAdminUser,
   getAdminUsers,
   getAdminWorkspaces,
+  setUserAdmin,
   setUserSuspended,
   setWorkspacePlan,
 } from '@/services/admin'
@@ -38,6 +40,16 @@ export const useAdminIncidentsQuery = (query: TableQuery) =>
 
 export const useAdminAuditQuery = (query: TableQuery) =>
   useQuery({ queryKey: ['admin', 'audit', query], queryFn: () => getAdminAuditLog(query), placeholderData: keepPreviousData })
+
+export const useAdminUserQuery = (userId: string) => useQuery({ queryKey: ['admin', 'user', userId], queryFn: () => getAdminUser(userId) })
+
+export function useSetUserAdmin() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ userId, isAdmin }: { userId: string; isAdmin: boolean }) => setUserAdmin(userId, isAdmin),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+  })
+}
 
 export function useSetUserSuspended() {
   const queryClient = useQueryClient()

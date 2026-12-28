@@ -8,6 +8,7 @@ import type {
   AdminPage,
   AdminPlan,
   AdminUser,
+  AdminUserDetail,
   AdminWorkspace,
 } from '@/types/admin'
 
@@ -27,6 +28,14 @@ export async function getAdminOverview() {
 
 export async function getAdminUsers(query: TableQuery) {
   return (await api.get<AdminPage<AdminUser>>('/api/admin/users', { params: listParams(query) })).data
+}
+
+export async function getAdminUser(userId: string) {
+  return (await api.get<AdminUserDetail>(`/api/admin/users/${userId}`)).data
+}
+
+export async function setUserAdmin(userId: string, isAdmin: boolean) {
+  return (await api.post<AdminUser>(`/api/admin/users/${userId}/${isAdmin ? 'make-admin' : 'remove-admin'}`)).data
 }
 
 export async function setUserSuspended(userId: string, suspended: boolean) {

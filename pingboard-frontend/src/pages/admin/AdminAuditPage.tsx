@@ -3,7 +3,10 @@ import DataTable, { type Column } from '@/components/admin/data-table'
 import TablePagination from '@/components/admin/table-pagination'
 import TableToolbar from '@/components/admin/table-toolbar'
 import { useAdminAuditQuery } from '@/hooks/use-admin'
+import { useCsvExport } from '@/hooks/use-csv-export'
 import { useTableState } from '@/hooks/use-table-state'
+import type { CsvColumn } from '@/lib/csv'
+import { getAdminAuditLog } from '@/services/admin'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatDateTime } from '@/lib/format'
 import type { AdminAuditEntry } from '@/types/admin'
@@ -21,6 +24,13 @@ const describe = (details: string) => {
   }
 }
 
+const CSV_COLUMNS: CsvColumn<AdminAuditEntry>[] = [
+  { header: 'When', value: (entry) => entry.createdAt },
+  { header: 'Admin', value: (entry) => entry.adminEmail },
+  { header: 'Action', value: (entry) => entry.action },
+  { header: 'Details', value: (entry) => describe(entry.details) },
+]
+
 const columns: Column<AdminAuditEntry>[] = [
   { key: 'when', header: 'When', sortKey: 'when', firstDir: 'desc', className: 'whitespace-nowrap text-muted-foreground', cell: (entry) => formatDateTime(entry.createdAt) },
   { key: 'admin', header: 'Admin', sortKey: 'admin', cell: (entry) => entry.adminEmail ?? 'Deleted account' },
@@ -31,6 +41,7 @@ const columns: Column<AdminAuditEntry>[] = [
 const AdminAuditPage = () => {
   const table = useTableState({ sort: 'when', dir: 'desc', pageSize: 50 })
   const audit = useAdminAuditQuery(table.query)
+  const csv = useCsvExport('audit-log', CSV_COLUMNS, getAdminAuditLog, table.query)
 
   return (
     <>
@@ -39,7 +50,7 @@ const AdminAuditPage = () => {
       {audit.isError && <ErrorText message={getErrorMessage(audit.error)} />}
 
       <AdminCard>
-        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search by action or admin" />
+        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search by action or admin" onExport={csv.run} isExporting={csv.isExporting} exportError={csv.error} />
 
         <DataTable
           label="Audit log"

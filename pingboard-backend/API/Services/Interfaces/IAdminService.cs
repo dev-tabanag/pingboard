@@ -10,6 +10,11 @@ namespace API.Services.Interfaces
 
         Task<AdminPageModel<AdminUserModel>> GetUsersAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
 
+        Task<ServiceResult<AdminUserDetailModel>> GetUserAsync(Guid userId, CancellationToken cancellationToken = default);
+
+        // Gives or takes away the super admin role. Not for yourself, so there is always an admin left.
+        Task<ServiceResult<AdminUserModel>> SetPlatformAdminAsync(Guid adminId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default);
+
         Task<ServiceResult<AdminUserModel>> SetSuspendedAsync(Guid adminId, Guid userId, bool suspended, CancellationToken cancellationToken = default);
 
         Task<AdminPageModel<AdminWorkspaceModel>> GetWorkspacesAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
