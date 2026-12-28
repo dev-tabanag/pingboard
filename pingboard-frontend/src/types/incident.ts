@@ -4,23 +4,7 @@ export type DeploySource = 'Push' | 'DeploymentStatus'
 
 export type ErrorType = 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus'
 
-export type Incident = {
-  id: string
-  monitorId: string
-  monitorName: string
-  startedLabel: string
-  durationLabel: string
-  // Null means the incident is still ongoing.
-  resolvedLabel: string | null
-  errorType: ErrorType
-  errorMessage: string
-  suspectedDeployId?: string
-  // How long before the outage the suspected deploy went live.
-  deployGapLabel?: string
-}
-
 // ---- What the incidents API returns (pingboard-backend/API/Models/IncidentResponseModel and friends).
-// `Incident` above is the sample-data shape that the preview pages still use.
 
 export type IncidentStatusFilter = 'All' | 'Ongoing' | 'Resolved'
 

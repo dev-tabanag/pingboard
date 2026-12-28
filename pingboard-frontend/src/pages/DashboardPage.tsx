@@ -5,6 +5,7 @@ import DashboardOverview from '@/components/dashboard-overview'
 import { useAuth } from '@/hooks/use-auth'
 import { useDashboardQuery } from '@/hooks/use-dashboard'
 import { useRepositoriesQuery } from '@/hooks/use-deploys'
+import { useStatusPagesQuery } from '@/hooks/use-status-pages'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { getErrorMessage } from '@/lib/api-error'
 import { getFirstName } from '@/lib/user'
@@ -15,12 +16,10 @@ type Step = {
   done: boolean
   // Page to open for this step.
   to?: string
-  // True while that page still runs on sample data.
-  preview?: boolean
 }
 
-// The monitor and GitHub steps tick off once the workspace has a monitor or a repository.
-const getSteps = (hasMonitors: boolean, hasRepository: boolean): Step[] => [
+// The monitor, GitHub and status page steps tick off once the workspace has a monitor, a repository or a public page.
+const getSteps = (hasMonitors: boolean, hasRepository: boolean, hasPublicPage: boolean): Step[] => [
   {
     title: 'Create your account',
     description: 'You’re signed in and ready to go.',
@@ -52,9 +51,8 @@ const getSteps = (hasMonitors: boolean, hasRepository: boolean): Step[] => [
   {
     title: 'Publish a status page',
     description: 'Share live status and uptime with your users.',
-    done: false,
+    done: hasPublicPage,
     to: '/status-pages',
-    preview: true,
   },
 ]
 
@@ -63,11 +61,13 @@ const DashboardPage = () => {
   const { activeWorkspace } = useWorkspace()
   const dashboard = useDashboardQuery(activeWorkspace?.id ?? '')
   const repositories = useRepositoriesQuery(activeWorkspace?.id ?? '')
+  const statusPages = useStatusPagesQuery(activeWorkspace?.id ?? '')
 
   if (!user || !activeWorkspace) return null
 
   const hasMonitors = (dashboard.data?.monitors.total ?? 0) > 0
-  const steps = getSteps(hasMonitors, (repositories.data?.length ?? 0) > 0)
+  const hasPublicPage = statusPages.data?.some((page) => page.isPublic) ?? false
+  const steps = getSteps(hasMonitors, (repositories.data?.length ?? 0) > 0, hasPublicPage)
   const completed = steps.filter((step) => step.done).length
 
   return (
@@ -127,7 +127,6 @@ const DashboardPage = () => {
 
                 {step.to && (
                   <span className="mt-0.5 flex shrink-0 items-center gap-2 text-muted-foreground">
-                    {step.preview && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs">Preview</span>}
                     <ChevronRight aria-hidden className="size-4" />
                   </span>
                 )}

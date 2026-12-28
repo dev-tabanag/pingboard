@@ -21,6 +21,7 @@ namespace API.Utilities
                 PlanName = workspace.Plan!.Name!,
                 MaxMonitors = workspace.Plan.MaxMonitors,
                 MinIntervalSeconds = limits.GetMinIntervalSeconds(workspace.Plan),
+                MaxStatusPages = workspace.Plan.MaxStatusPages,
                 GitHubIntegration = limits.AllowsGitHub(workspace.Plan),
                 CreatedAt = workspace.CreatedAt
             };

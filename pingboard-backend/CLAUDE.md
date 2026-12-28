@@ -166,6 +166,13 @@ IDs are `Guid`, except `CheckResult.Id` which is `long`. Use `DateTime` in UTC.
 - **Linking:** when an incident opens, `DeployLinkExtensions.FindSuspectedDeployIdAsync` picks the latest deploy of the monitor's repository in the 30 minutes before `StartedAt`. The down email shows it as "Likely cause".
 - **Plan:** `PlanLimitSettings.AllowsGitHub` (checked on connect). `PlanLimits:EnforceGitHubIntegration` is false in Development.
 
+## Status pages (built, step 12)
+- **Managing:** `/api/workspaces/{id}/status-pages`: list and `GET {pageId}/preview` (any member), create / `PUT {pageId}` (replaces every field, monitors in display order) / delete (Owner or Admin). Monitors must belong to the workspace (404). Plan limit `MaxStatusPages` (409). The slug is unique across all workspaces (409): 3-60 of `a-z0-9` with single hyphens.
+- **Public:** `GET /api/status/{slug}` (`IPublicStatusService`). Unknown and private pages are both 404. **Visitors must never get** URLs, request settings, error messages (they can name internal hosts), deploys or ids: only add to `PublicStatusPageModel` with that in mind.
+- **Status:** Down if the monitor has an ongoing incident (also when paused while down), otherwise Paused, Up or Unknown. Overall: MajorOutage (something down, nothing up), PartialOutage, Operational (something up) or Unknown; paused monitors don't count.
+- **Numbers:** 90 UTC days from `IDailyStatsService`, percentages rounded down. Incidents: ongoing ones plus those of the last 30 days, at most 20.
+- **Cache:** 15 s in memory per slug, dropped when the page is changed or deleted (on that API instance). Monitor changes show up when it expires. There is no rate limiting yet.
+
 ## Statistics and dashboard (built, step 7)
 - `GET /api/workspaces/{id}/monitors/{monitorId}/stats?range=Last24Hours|Last7Days|Last30Days|Last90Days` (any member; bad range 400; foreign/unknown monitor 404). Returns `uptimePercent`, `totalChecks`, `failedChecks`, `averageResponseTimeMs`, `maxResponseTimeMs`, `p95ResponseTimeMs`, `incidentCount`, `downtimeSeconds`, `responseTimes` (chart points) and `dailyUptime` (the strip).
   - `Last24Hours` = the last 24 whole hours (hourly points). The other ranges are whole **UTC days** ending with today: 7d = today + 6 days before (a point per 6 hours), 30d and 90d (a point per day). 24h and 7d come from the raw checks; 30d and 90d from the daily numbers.
@@ -262,7 +269,8 @@ Run from repo root:
 - Step 9 done: SignalR live updates (see Live updates; the client side is in `pingboard-frontend/CLAUDE.md`). Tested end to end against a throwaway Postgres database with a SignalR client (auth, tenant isolation, removed member, every trigger) and in headless Chrome with two tabs (updates in under a second, token expiry, server restart, phone width).
 - Step 10 done: email alerts (see Email alerts). Tested end to end against a throwaway Postgres database and a local fake SMTP server (the migration backfill, roles, down/recovered, retries, ordering, giving up, restart, slow mail, member changes) and in headless Chrome.
 - Step 11 done: GitHub webhook, deploys and incident linking (see GitHub deploys). Tested end to end against a throwaway Postgres database with signed, simulated webhooks and in headless Chrome. Not yet tried with a real GitHub repository (needs a tunnel).
-- Next: public status page (12).
+- Step 12 done: public status pages (see Status pages). No migration was needed. Tested end to end against a throwaway Postgres database (65 API checks) and in headless Chrome (desktop, phone, dark mode).
+- Next: plans and Stripe billing (13).
 
 ## Working preferences
 - Keep responses direct and to the point.

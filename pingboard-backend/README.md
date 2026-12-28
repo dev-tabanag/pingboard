@@ -50,6 +50,7 @@ Anonymous:
 | POST   | `/api/auth/logout`   | Revoke a refresh token (204)                  |
 
 | POST   | `/api/webhooks/github/{repositoryId}` | Called by GitHub. Proven by `X-Hub-Signature-256`, not by a login |
+| GET    | `/api/status/{slug}` | A public status page: monitor status, 90-day uptime, recent incidents. No login; cached for 15 seconds |
 
 Everything else needs `Authorization: Bearer <accessToken>`:
 
@@ -89,7 +90,17 @@ Everything else needs `Authorization: Bearer <accessToken>`:
 
 Try them in Swagger UI (`/swagger`): log in, click **Authorize**, and paste the `accessToken` without the word "Bearer".
 
-Not built yet: email verification, password reset, Discord and webhook alerts, status pages, billing.
+**Status pages** (`/api/workspaces/{id}/status-pages`)
+
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET    | `/status-pages` | The workspace's status pages (any member) |
+| POST   | `/status-pages` | Create one (Owner or Admin, 201). 409 at the plan's page limit or if the address is taken |
+| PUT    | `/status-pages/{pageId}` | Replace title, address, visibility and the ordered monitor list (Owner or Admin) |
+| DELETE | `/status-pages/{pageId}` | Delete it (Owner or Admin) |
+| GET    | `/status-pages/{pageId}/preview` | What visitors would see, also while private (any member) |
+
+Not built yet: email verification, password reset, Discord and webhook alerts, billing.
 
 ## Authentication
 
