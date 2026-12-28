@@ -61,6 +61,9 @@ namespace API.Services
                 CurrentPeriodEnd = workspace.CurrentPeriodEnd,
                 HasCustomer = workspace.StripeCustomerId is not null,
                 IsOwner = access.Value.Role == WorkspaceRole.Owner,
+                TrialEndsAt = workspace.SubscriptionStatus == SubscriptionStatus.Trialing ? workspace.TrialEndsAt : null,
+                CanStartTrial = IsDemo && workspace.TrialEndsAt is null && workspace.PlanId == PlanIds.Free && workspace.StripeSubscriptionId is null,
+                TrialDays = TrialDays,
                 Plans = plans.Select(p => new BillingPlanModel
                 {
                     Id = p.Id,
@@ -137,6 +140,8 @@ namespace API.Services
         // Demo billing is on only without Stripe keys, so a real server can never hand out plans for free.
         private bool IsDemo => _billing.DemoMode && !_settings.IsConfigured;
 
+        public const int TrialDays = 14;
+
         private static bool IsDemoSubscriptionId(string? id) => id is not null && id.StartsWith("demo_", StringComparison.Ordinal);
 
         public async Task<ServiceResult<BillingResponseModel>> DemoSubscribeAsync(Guid userId, Guid workspaceId, Guid planId, CancellationToken cancellationToken = default)
@@ -172,6 +177,20 @@ namespace API.Services
             workspace.StripeSubscriptionId ??= $"demo_sub_{Guid.NewGuid():N}";
             workspace.CurrentPeriodEnd = now.AddDays(30);
 
+            _context.Invoices.Add(new Invoice
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspace.Id,
+                Number = $"DEMO-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                PlanName = plan.Name,
+                Amount = plan.PriceMonthly,
+                Currency = "USD",
+                IsDemo = true,
+                IssuedAt = now,
+                PeriodStart = now,
+                PeriodEnd = now.AddDays(30)
+            });
+
             _context.AuditLogs.Add(new AuditLog
             {
                 Id = Guid.NewGuid(),
@@ -181,6 +200,80 @@ namespace API.Services
                 EntityType = "Workspace",
                 EntityId = workspace.Id,
                 Details = System.Text.Json.JsonSerializer.Serialize(new { from, to = plan.Name }),
+                CreatedAt = now
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return await GetAsync(userId, workspaceId, cancellationToken);
+        }
+
+        public async Task<ServiceResult<List<InvoiceModel>>> GetInvoicesAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<List<InvoiceModel>>.Fail(access.Error!);
+            }
+
+            var invoices = await _context.Invoices.AsNoTracking()
+                .Where(i => i.WorkspaceId == workspaceId)
+                .OrderByDescending(i => i.IssuedAt)
+                .Take(100)
+                .Select(i => new InvoiceModel
+                {
+                    Id = i.Id,
+                    Number = i.Number!,
+                    PlanName = i.PlanName!,
+                    Amount = i.Amount,
+                    Currency = i.Currency,
+                    IsDemo = i.IsDemo,
+                    IssuedAt = i.IssuedAt,
+                    PeriodStart = i.PeriodStart,
+                    PeriodEnd = i.PeriodEnd
+                })
+                .ToListAsync(cancellationToken);
+
+            return ServiceResult<List<InvoiceModel>>.Ok(invoices);
+        }
+
+        public async Task<ServiceResult<BillingResponseModel>> DemoStartTrialAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Owner, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(access.Error!);
+            }
+
+            if (!IsDemo)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.BadRequest("Demo billing is not switched on."));
+            }
+
+            var workspace = access.Value!.Workspace!;
+            if (workspace.TrialEndsAt is not null)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("This workspace has already used its free trial."));
+            }
+
+            if (workspace.PlanId != PlanIds.Free || workspace.StripeSubscriptionId is not null)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("A free trial is only for workspaces on the Free plan."));
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            workspace.PlanId = PlanIds.Pro;
+            workspace.SubscriptionStatus = SubscriptionStatus.Trialing;
+            workspace.TrialEndsAt = now.AddDays(TrialDays);
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspace.Id,
+                UserId = userId,
+                Action = "billing.trial_started",
+                EntityType = "Workspace",
+                EntityId = workspace.Id,
+                Details = System.Text.Json.JsonSerializer.Serialize(new { plan = "Pro", days = TrialDays }),
                 CreatedAt = now
             });
             await _context.SaveChangesAsync(cancellationToken);
@@ -202,14 +295,15 @@ namespace API.Services
             }
 
             var workspace = access.Value!.Workspace!;
-            if (!IsDemoSubscriptionId(workspace.StripeSubscriptionId))
+            var isTrial = workspace.SubscriptionStatus == SubscriptionStatus.Trialing;
+            if (!isTrial && !IsDemoSubscriptionId(workspace.StripeSubscriptionId))
             {
-                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("This workspace has no demo subscription."));
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("This workspace has no demo subscription or trial."));
             }
 
             var from = workspace.Plan!.Name;
             workspace.PlanId = PlanIds.Free;
-            workspace.SubscriptionStatus = SubscriptionStatus.Canceled;
+            workspace.SubscriptionStatus = isTrial ? SubscriptionStatus.None : SubscriptionStatus.Canceled;
             workspace.StripeSubscriptionId = null;
             workspace.StripeCustomerId = null;
             workspace.CurrentPeriodEnd = null;

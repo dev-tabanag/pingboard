@@ -24,6 +24,15 @@ namespace API.Models
         // True when only the owner can change the plan (the viewer is an admin).
         public bool IsOwner { get; set; }
 
+        // While a free trial runs: when it ends.
+        public DateTime? TrialEndsAt { get; set; }
+
+        // True when the owner can still start the free trial (demo billing, once per workspace, from the Free plan).
+        public bool CanStartTrial { get; set; }
+
+        // How long the free trial lasts, in days.
+        public int TrialDays { get; set; }
+
         public List<BillingPlanModel> Plans { get; set; } = [];
     }
 }

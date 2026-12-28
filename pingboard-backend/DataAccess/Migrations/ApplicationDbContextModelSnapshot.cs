@@ -357,6 +357,56 @@ namespace DataAccess.Migrations
                     b.ToTable("Invitations");
                 });
 
+            modelBuilder.Entity("DataAccess.Entities.Invoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("IsDemo")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "IssuedAt");
+
+                    b.ToTable("Invoices");
+                });
+
             modelBuilder.Entity("DataAccess.Entities.MonitorDailyStat", b =>
                 {
                     b.Property<Guid>("MonitorId")
@@ -766,6 +816,9 @@ namespace DataAccess.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<DateTime?>("TrialEndsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PlanId");
@@ -909,6 +962,17 @@ namespace DataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("InvitedByUser");
+
+                    b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("DataAccess.Entities.Invoice", b =>
+                {
+                    b.HasOne("DataAccess.Entities.Workspace", "Workspace")
+                        .WithMany("Invoices")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Workspace");
                 });
@@ -1085,6 +1149,8 @@ namespace DataAccess.Migrations
                     b.Navigation("GitHubRepositories");
 
                     b.Navigation("Invitations");
+
+                    b.Navigation("Invoices");
 
                     b.Navigation("Members");
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspacesKey } from '@/hooks/use-workspaces'
-import { demoCancel, demoSubscribe, getBilling, openBillingPortal, startCheckout } from '@/services/billing'
+import { demoCancel, demoStartTrial, demoSubscribe, getBilling, getInvoices, openBillingPortal, startCheckout } from '@/services/billing'
 import type { Billing } from '@/types/billing'
 
 // Only owners and admins may see billing; pass `enabled: false` for everyone else.
@@ -38,6 +38,7 @@ function useDemoBillingMutation<TVariables>(workspaceId: string, mutationFn: (va
     mutationFn,
     onSuccess: (billing) => {
       queryClient.setQueryData(['billing', workspaceId], billing)
+      void queryClient.invalidateQueries({ queryKey: ['invoices', workspaceId] })
       return queryClient.invalidateQueries({ queryKey: workspacesKey })
     },
   })
@@ -50,3 +51,11 @@ export function useDemoSubscribe(workspaceId: string) {
 export function useDemoCancel(workspaceId: string) {
   return useDemoBillingMutation(workspaceId, () => demoCancel(workspaceId))
 }
+
+export function useDemoStartTrial(workspaceId: string) {
+  return useDemoBillingMutation(workspaceId, () => demoStartTrial(workspaceId))
+}
+
+// The payment records. Only owners and admins may see them.
+export const useInvoicesQuery = (workspaceId: string, enabled: boolean) =>
+  useQuery({ queryKey: ['invoices', workspaceId], queryFn: () => getInvoices(workspaceId), enabled })

@@ -317,3 +317,7 @@ Run from repo root:
 ## Admin polish (built, step 21)
 - `GET /api/admin/users/{id}` gives the account, its workspaces and the last 10 admin actions on it. `POST users/{id}/make-admin` and `remove-admin` change `IsPlatformAdmin` from the console (audited as `user.admin_granted` / `user.admin_revoked`): never on yourself (so an admin always remains), and only a verified, not-suspended account can be promoted.
 - The frontend tables keep search, sort, filter, page and page size in the address bar (`useTableState` uses `useSearchParams`) and export everything they show to CSV (`useCsvExport`, up to 5,000 rows, leading `= + - @` neutralised against spreadsheet formulas). Plan changes use `PlanChangeDialog` instead of a browser prompt.
+
+## Demo billing extras (built, step 22)
+- Demo subscribe writes an `Invoice` (`DEMO-xxxxxxxx`, shown under "Payment history" to owners and admins: `GET .../billing/invoices`). Stripe keeps its own invoices, so only demo billing writes this table.
+- Free trial (demo only): `POST .../billing/demo/trial` puts a Free workspace on Pro for 14 days (`SubscriptionStatus.Trialing`, `Workspace.TrialEndsAt`). `TrialEndsAt` stays set afterwards, so a workspace gets one trial. `MaintenanceWorker` calls `ExpireTrialsAsync` every run (hourly) and moves run-out trials back to Free (audit `billing.trial_ended`); a trial that was converted to a subscription is left alone. Cancelling during a trial goes back to Free at once.

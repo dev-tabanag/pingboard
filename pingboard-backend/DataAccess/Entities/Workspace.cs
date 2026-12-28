@@ -27,6 +27,9 @@ namespace DataAccess.Entities
 
         public DateTime? CurrentPeriodEnd { get; set; }
 
+        // When the free trial ends. Stays set afterwards, so a workspace can only have one trial.
+        public DateTime? TrialEndsAt { get; set; }
+
         [Required]
         public DateTime CreatedAt { get; set; }
 
@@ -38,5 +41,6 @@ namespace DataAccess.Entities
         public ICollection<AlertChannel> AlertChannels { get; set; } = new List<AlertChannel>();
         public ICollection<StatusPage> StatusPages { get; set; } = new List<StatusPage>();
         public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
+        public ICollection<Invoice> Invoices { get; set; } = new List<Invoice>();
     }
 }

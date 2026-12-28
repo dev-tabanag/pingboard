@@ -71,6 +71,40 @@ namespace API.Controllers
             return result.Value!;
         }
 
+        /// <summary>Demo billing only: the payment records of the workspace, newest first.</summary>
+        [HttpGet("invoices")]
+        [ProducesResponseType(typeof(List<InvoiceModel>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<List<InvoiceModel>>> Invoices(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            var result = await _billingService.GetInvoicesAsync(User.GetUserId(), workspaceId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
+        /// <summary>Demo billing only: starts a free trial of Pro (once per workspace, from the Free plan).</summary>
+        [HttpPost("demo/trial")]
+        [ProducesResponseType(typeof(BillingResponseModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<BillingResponseModel>> DemoTrial(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            var result = await _billingService.DemoStartTrialAsync(User.GetUserId(), workspaceId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
         /// <summary>Demo billing only: ends the demo subscription (back to Free).</summary>
         [HttpPost("demo/cancel")]
         [ProducesResponseType(typeof(BillingResponseModel), StatusCodes.Status200OK)]

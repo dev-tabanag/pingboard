@@ -6,12 +6,12 @@ import { Check, FlaskConical } from 'lucide-react'
 import ConfirmDialog from '@/components/confirm-dialog'
 import PageHeader from '@/components/page-header'
 import { Button } from '@/components/ui/button'
-import { useBillingQuery, useDemoCancel, useDemoSubscribe, useOpenBillingPortal, useStartCheckout } from '@/hooks/use-billing'
+import { useBillingQuery, useDemoCancel, useDemoStartTrial, useDemoSubscribe, useInvoicesQuery, useOpenBillingPortal, useStartCheckout } from '@/hooks/use-billing'
 import { useConfirmTarget } from '@/hooks/use-confirm-target'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { useWorkspacesKey } from '@/hooks/use-workspaces'
 import { getErrorMessage } from '@/lib/api-error'
-import { formatDate, formatInterval } from '@/lib/format'
+import { formatDate, formatExpiresIn, formatInterval } from '@/lib/format'
 import type { BillingPlan, SubscriptionStatus } from '@/types/billing'
 
 const STATUS_TEXT: Record<SubscriptionStatus, string> = {
@@ -51,6 +51,8 @@ const BillingPage = () => {
   const startCheckout = useStartCheckout(workspaceId)
   const demoSubscribe = useDemoSubscribe(workspaceId)
   const demoCancel = useDemoCancel(workspaceId)
+  const startTrial = useDemoStartTrial(workspaceId)
+  const invoices = useInvoicesQuery(workspaceId, canView)
   const cancelDialog = useConfirmTarget<string>()
   const navigate = useNavigate()
   const openPortal = useOpenBillingPortal(workspaceId)
@@ -64,7 +66,7 @@ const BillingPage = () => {
   if (!workspace) return null
 
   const data = billing.data
-  const error = startCheckout.error ?? openPortal.error ?? demoSubscribe.error
+  const error = startCheckout.error ?? openPortal.error ?? demoSubscribe.error ?? startTrial.error
   const current = data?.plans.find((plan) => plan.isCurrent)
 
   return (
@@ -105,8 +107,10 @@ const BillingPage = () => {
                   Current plan: {current?.name}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {STATUS_TEXT[data.subscriptionStatus]}
-                  {data.currentPeriodEnd && data.subscriptionStatus !== 'Canceled' && ` · renews ${formatDate(data.currentPeriodEnd)}`}
+                  {data.subscriptionStatus === 'Trialing' && data.trialEndsAt
+                    ? `Free trial · ${formatExpiresIn(data.trialEndsAt).toLowerCase()} (${formatDate(data.trialEndsAt)})`
+                    : STATUS_TEXT[data.subscriptionStatus]}
+                  {data.currentPeriodEnd && data.subscriptionStatus !== 'Canceled' && data.subscriptionStatus !== 'Trialing' && ` · renews ${formatDate(data.currentPeriodEnd)}`}
                 </p>
 
                 {data.isDemo && (
@@ -118,9 +122,20 @@ const BillingPage = () => {
                     </span>
                   </p>
                 )}
-                {data.isDemo && data.hasCustomer && data.isOwner && (
+                {data.isDemo && data.canStartTrial && data.isOwner && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
+                    <div>
+                      <p className="text-sm font-medium">Try Pro free for {data.trialDays} days</p>
+                      <p className="text-sm text-muted-foreground">No card needed. It goes back to Free when the trial ends.</p>
+                    </div>
+                    <Button type="button" disabled={startTrial.isPending} onClick={() => startTrial.mutate()} className="h-10 rounded-lg px-4">
+                      {startTrial.isPending ? 'Starting…' : 'Start free trial'}
+                    </Button>
+                  </div>
+                )}
+                {data.isDemo && data.isOwner && (data.hasCustomer || data.subscriptionStatus === 'Trialing') && (
                   <Button type="button" variant="outline" onClick={() => cancelDialog.ask('cancel')} className="mt-4 h-10 rounded-lg px-4">
-                    Cancel subscription
+                    {data.subscriptionStatus === 'Trialing' ? 'End trial' : 'Cancel subscription'}
                   </Button>
                 )}
                 {!data.isDemo && data.hasCustomer && data.isOwner && (
@@ -173,7 +188,11 @@ const BillingPage = () => {
                       ))}
                     </ul>
 
-                    {plan.isCurrent ? (
+                    {plan.isCurrent && data.isDemo && data.isOwner && data.subscriptionStatus === 'Trialing' ? (
+                      <Button type="button" onClick={() => navigate(`/billing/demo-checkout?plan=${plan.id}`)} className="mt-6 h-10 rounded-lg">
+                        Keep {plan.name}: subscribe
+                      </Button>
+                    ) : plan.isCurrent ? (
                       <p className="mt-6 text-sm font-medium">Your current plan</p>
                     ) : data.isDemo && plan.priceMonthly > 0 && data.isOwner ? (
                       <Button
@@ -199,6 +218,50 @@ const BillingPage = () => {
                   </li>
                 ))}
               </ul>
+
+              {/* Invoices */}
+              {data.isDemo && (
+                <section aria-labelledby="invoices" className="mt-8 rounded-2xl border border-border bg-card">
+                  <h2 id="invoices" className="border-b border-border px-5 py-4 font-semibold sm:px-6">
+                    Payment history
+                  </h2>
+                  {invoices.isError && (
+                    <p role="alert" className="px-5 py-4 text-sm text-destructive sm:px-6">
+                      {getErrorMessage(invoices.error)}
+                    </p>
+                  )}
+                  {invoices.data?.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted-foreground sm:px-6">No payments yet.</p>}
+                  {invoices.data && invoices.data.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table aria-label="Payment history" className="w-full min-w-[32rem] text-left text-sm">
+                        <thead>
+                          <tr className="text-xs uppercase tracking-wide text-muted-foreground">
+                            <th scope="col" className="px-5 py-2.5 font-medium sm:px-6">Invoice</th>
+                            <th scope="col" className="px-3 py-2.5 font-medium">Plan</th>
+                            <th scope="col" className="px-3 py-2.5 font-medium">Period</th>
+                            <th scope="col" className="px-5 py-2.5 text-right font-medium sm:px-6">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {invoices.data.map((invoice) => (
+                            <tr key={invoice.id} className="border-t border-border/60">
+                              <td className="px-5 py-3 sm:px-6">
+                                <p className="font-medium">{invoice.number}</p>
+                                <p className="text-xs text-muted-foreground">Test payment · {formatDate(invoice.issuedAt)}</p>
+                              </td>
+                              <td className="px-3 py-3">{invoice.planName}</td>
+                              <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">
+                                {formatDate(invoice.periodStart)} – {formatDate(invoice.periodEnd)}
+                              </td>
+                              <td className="px-5 py-3 text-right tabular-nums sm:px-6">${invoice.amount.toFixed(2)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
             </>
           )}
         </>

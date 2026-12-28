@@ -77,6 +77,8 @@ namespace API.Workers
             using var scope = _scopeFactory.CreateScope();
             var maintenance = scope.ServiceProvider.GetRequiredService<IMaintenanceService>();
 
+            await maintenance.ExpireTrialsAsync(stoppingToken);
+
             // In this order: a day must be rolled up before its raw checks may be deleted.
             var rolledUp = await maintenance.RollUpDailyStatsAsync(lookbackDays, stoppingToken);
             var deleted = await maintenance.DeleteExpiredChecksAsync(_settings.DeleteBatchSize, stoppingToken);
