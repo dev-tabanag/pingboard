@@ -1,10 +1,20 @@
 import api from '@/services/api'
-import type { AlertChannel, AlertChannelType } from '@/types/alert'
+import type { AlertChannel, AlertChannelType, QuietHours } from '@/types/alert'
 
 const url = (workspaceId: string) => `/api/workspaces/${workspaceId}/alert-channels`
 
 export async function getAlertChannels(workspaceId: string) {
   const { data } = await api.get<AlertChannel[]>(url(workspaceId))
+  return data
+}
+
+export async function getQuietHours(workspaceId: string) {
+  const { data } = await api.get<QuietHours>(`${url(workspaceId)}/quiet-hours`)
+  return data
+}
+
+export async function setQuietHours(workspaceId: string, quietHours: QuietHours) {
+  const { data } = await api.put<QuietHours>(`${url(workspaceId)}/quiet-hours`, quietHours)
   return data
 }
 

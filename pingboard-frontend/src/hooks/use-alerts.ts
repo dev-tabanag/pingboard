@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AlertChannelType } from '@/types/alert'
-import { createAlertChannel, deleteAlertChannel, getAlertChannels, setAlertChannelActive, testAlertChannel } from '@/services/alerts'
+import { createAlertChannel, deleteAlertChannel, getAlertChannels, getQuietHours, setAlertChannelActive, setQuietHours, testAlertChannel } from '@/services/alerts'
+import type { QuietHours } from '@/types/alert'
 
 // Query hooks for one workspace's alert list. The key starts with 'alerts' and the workspace id.
 
@@ -14,6 +15,18 @@ export function useAlertChannelsQuery(workspaceId: string, enabled: boolean) {
     queryFn: () => getAlertChannels(workspaceId),
     refetchInterval: REFRESH_MS,
     enabled,
+  })
+}
+
+export function useQuietHoursQuery(workspaceId: string, enabled: boolean) {
+  return useQuery({ queryKey: ['alerts', workspaceId, 'quiet-hours'], queryFn: () => getQuietHours(workspaceId), enabled })
+}
+
+export function useSetQuietHours(workspaceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (quietHours: QuietHours) => setQuietHours(workspaceId, quietHours),
+    onSuccess: (saved) => queryClient.setQueryData(['alerts', workspaceId, 'quiet-hours'], saved),
   })
 }
 

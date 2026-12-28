@@ -4,6 +4,7 @@ namespace DataAccess.Enums
     {
         Email,
         Webhook,
-        Discord
+        Discord,
+        Slack
     }
 }

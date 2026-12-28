@@ -82,6 +82,7 @@ builder.Services.AddSingleton<IMonitorCheckerService, MonitorCheckerService>();
 builder.Services.AddHostedService<MonitorWorker>();
 builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
+builder.Services.AddScoped<IMaintenanceWindowService, MaintenanceWindowService>();
 builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
 builder.Services.AddSingleton<IAlertWebhookSenderService, AlertWebhookSenderService>();
 builder.Services.AddHttpClient<IStripeApiService, StripeApiService>();

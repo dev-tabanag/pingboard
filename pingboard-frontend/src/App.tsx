@@ -9,6 +9,7 @@ import RequireWorkspace from '@/components/require-workspace'
 import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import AccountPage from '@/pages/AccountPage'
+import MaintenancePage from '@/pages/MaintenancePage'
 import AlertsPage from '@/pages/AlertsPage'
 import BillingPage from '@/pages/BillingPage'
 import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
@@ -104,6 +105,7 @@ const App = () => {
             <Route path="/incidents" element={<IncidentsPage />} />
             <Route path="/incidents/:id" element={<IncidentDetailPage />} />
             <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="/deploys" element={<DeploysPage />} />
             <Route path="/status-pages" element={<StatusPagesPage />} />
             <Route path="/team" element={<TeamPage />} />

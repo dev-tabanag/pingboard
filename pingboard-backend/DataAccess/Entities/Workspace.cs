@@ -30,6 +30,14 @@ namespace DataAccess.Entities
         // When the free trial ends. Stays set afterwards, so a workspace can only have one trial.
         public DateTime? TrialEndsAt { get; set; }
 
+        // Quiet hours: alerts that come up between these two times of day wait until the end. Minutes after midnight in
+        // the workspace's own time (UTC plus QuietHoursUtcOffsetMinutes). Null means no quiet hours.
+        public int? QuietHoursStartMinute { get; set; }
+
+        public int? QuietHoursEndMinute { get; set; }
+
+        public int QuietHoursUtcOffsetMinutes { get; set; }
+
         [Required]
         public DateTime CreatedAt { get; set; }
 
@@ -42,5 +50,6 @@ namespace DataAccess.Entities
         public ICollection<StatusPage> StatusPages { get; set; } = new List<StatusPage>();
         public ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
         public ICollection<Invoice> Invoices { get; set; } = new List<Invoice>();
+        public ICollection<MaintenanceWindow> MaintenanceWindows { get; set; } = new List<MaintenanceWindow>();
     }
 }

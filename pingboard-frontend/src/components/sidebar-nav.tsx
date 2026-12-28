@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Activity, Bell, Building2, CreditCard, ShieldCheck, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+import { Activity, Bell, Building2, CreditCard, ShieldCheck, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users, Wrench } from 'lucide-react'
 
 import WorkspaceSwitcher from '@/components/workspace-switcher'
 import { useAuth } from '@/hooks/use-auth'
@@ -21,6 +21,7 @@ const MAIN_LINKS: NavItem[] = [
   { label: 'Monitors', to: '/monitors', icon: Activity },
   { label: 'Incidents', to: '/incidents', icon: TriangleAlert },
   { label: 'Alerts', to: '/alerts', icon: Bell, managersOnly: true },
+  { label: 'Maintenance', to: '/maintenance', icon: Wrench },
   { label: 'Deploys', to: '/deploys', icon: Rocket },
   { label: 'Status pages', to: '/status-pages', icon: Globe },
   { label: 'Team', to: '/team', icon: Users },

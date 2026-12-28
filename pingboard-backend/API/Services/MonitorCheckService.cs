@@ -71,6 +71,20 @@ namespace API.Services
             var now = _timeProvider.GetUtcNow().UtcDateTime;
             var previous = monitor.CurrentStatus;
 
+            // Planned maintenance: a failing check is expected, so it is not stored, doesn't count towards "down" and
+            // opens no incident (and so no alert, and no downtime in the uptime figures). A passing check is normal.
+            if (!outcome.IsUp && await IsInMaintenanceAsync(monitor, now, cancellationToken))
+            {
+                monitor.LastCheckedAt = now;
+                if (monitor.IsActive)
+                {
+                    monitor.NextCheckAt = now.AddSeconds(monitor.IntervalSeconds);
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+                return new MonitorStatusChange(monitor.WorkspaceId, monitor.Id, monitor.Name!, previous, previous, null, null);
+            }
+
             _context.CheckResults.Add(new CheckResult
             {
                 MonitorId = monitor.Id,
@@ -129,6 +143,11 @@ namespace API.Services
             return new MonitorStatusChange(
                 monitor.WorkspaceId, monitor.Id, monitor.Name!, previous, monitor.CurrentStatus, openedIncidentId, resolvedIncidentId);
         }
+
+        private Task<bool> IsInMaintenanceAsync(UptimeMonitor monitor, DateTime now, CancellationToken cancellationToken) =>
+            _context.MaintenanceWindows.AnyAsync(
+                m => m.WorkspaceId == monitor.WorkspaceId && m.StartsAt <= now && m.EndsAt > now && (m.MonitorId == null || m.MonitorId == monitor.Id),
+                cancellationToken);
 
         // Opens an incident for a Down monitor unless one is already ongoing (a monitor has at most one at a time).
         // Returns the new incident's id, or null if nothing was opened.

@@ -64,7 +64,7 @@ namespace API.Services
             var type = AlertChannelType.Email;
             if (!string.IsNullOrWhiteSpace(request.Type) && !Enum.TryParse(request.Type, ignoreCase: true, out type))
             {
-                return ServiceResult<AlertChannelResponseModel>.Fail(ServiceError.BadRequest("The type must be Email, Webhook or Discord."));
+                return ServiceResult<AlertChannelResponseModel>.Fail(ServiceError.BadRequest("The type must be Email, Webhook, Discord or Slack."));
             }
 
             var targetResult = NormalizeTarget(type, request.Target);
@@ -180,7 +180,7 @@ namespace API.Services
 
             if (channel.Type == AlertChannelType.Email)
             {
-                return ServiceResult.Fail(ServiceError.BadRequest("Only webhook and Discord channels can be tested."));
+                return ServiceResult.Fail(ServiceError.BadRequest("Only webhook, Discord and Slack channels can be tested."));
             }
 
             if (MonitorInputValidator.ValidateUrl(channel.Target!, _environment.IsDevelopment(), out var url) is not null)
@@ -193,15 +193,59 @@ namespace API.Services
                 .Select(w => w.Name ?? "")
                 .FirstAsync(cancellationToken);
 
-            var json = channel.Type == AlertChannelType.Discord
-                ? AlertPayloadBuilder.BuildTestDiscordJson(workspaceName)
-                : AlertPayloadBuilder.BuildTestWebhookJson(workspaceName);
+            var json = channel.Type switch
+            {
+                AlertChannelType.Discord => AlertPayloadBuilder.BuildTestDiscordJson(workspaceName),
+                AlertChannelType.Slack => AlertPayloadBuilder.BuildTestSlackJson(workspaceName),
+                _ => AlertPayloadBuilder.BuildTestWebhookJson(workspaceName)
+            };
 
             var failure = await _webhookSender.PostJsonAsync(url!, json, cancellationToken);
             return failure is null
                 ? ServiceResult.Ok()
                 : ServiceResult.Fail(ServiceError.BadRequest($"The test failed: {failure}"));
         }
+
+        public async Task<ServiceResult<QuietHoursModel>> GetQuietHoursAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<QuietHoursModel>.Fail(access.Error!);
+            }
+
+            return ServiceResult<QuietHoursModel>.Ok(ToQuietHours(access.Value!.Workspace!));
+        }
+
+        public async Task<ServiceResult<QuietHoursModel>> SetQuietHoursAsync(Guid userId, Guid workspaceId, QuietHoursModel request, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<QuietHoursModel>.Fail(access.Error!);
+            }
+
+            if (request.Enabled && request.StartMinute == request.EndMinute)
+            {
+                return ServiceResult<QuietHoursModel>.Fail(ServiceError.BadRequest("Quiet hours need a start and an end that are different."));
+            }
+
+            var workspace = access.Value!.Workspace!;
+            workspace.QuietHoursStartMinute = request.Enabled ? request.StartMinute : null;
+            workspace.QuietHoursEndMinute = request.Enabled ? request.EndMinute : null;
+            workspace.QuietHoursUtcOffsetMinutes = request.UtcOffsetMinutes;
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult<QuietHoursModel>.Ok(ToQuietHours(workspace));
+        }
+
+        private static QuietHoursModel ToQuietHours(Workspace workspace) => new()
+        {
+            Enabled = workspace.QuietHoursStartMinute is not null && workspace.QuietHoursEndMinute is not null,
+            StartMinute = workspace.QuietHoursStartMinute ?? 22 * 60,
+            EndMinute = workspace.QuietHoursEndMinute ?? 7 * 60,
+            UtcOffsetMinutes = workspace.QuietHoursUtcOffsetMinutes
+        };
 
         private ServiceResult<string> NormalizeTarget(AlertChannelType type, string raw)
         {
@@ -228,6 +272,15 @@ namespace API.Services
                 {
                     return ServiceResult<string>.Fail(ServiceError.BadRequest(
                         "Enter a Discord webhook URL, like https://discord.com/api/webhooks/..."));
+                }
+            }
+            else if (type == AlertChannelType.Slack)
+            {
+                var isSlackHost = uri!.Host.Equals("hooks.slack.com", StringComparison.OrdinalIgnoreCase);
+                if (uri.Scheme != Uri.UriSchemeHttps || !isSlackHost || !uri.AbsolutePath.StartsWith("/services/", StringComparison.Ordinal))
+                {
+                    return ServiceResult<string>.Fail(ServiceError.BadRequest(
+                        "Enter a Slack incoming webhook URL, like https://hooks.slack.com/services/..."));
                 }
             }
             else if (uri!.Scheme != Uri.UriSchemeHttps && !_environment.IsDevelopment())
