@@ -27,6 +27,15 @@ namespace DataAccess.Entities
         // A suspended account can't sign in or refresh a session. Set by a platform admin.
         public bool IsSuspended { get; set; }
 
+        // Two-factor sign-in for the admin area (authenticator app). The secret is stored encrypted.
+        [MaxLength(500)]
+        public string? TotpSecret { get; set; }
+
+        public bool TotpEnabled { get; set; }
+
+        // The 30-second step of the last accepted code, so a code can't be used twice.
+        public long TotpLastStep { get; set; }
+
         [Required]
         public DateTime CreatedAt { get; set; }
 

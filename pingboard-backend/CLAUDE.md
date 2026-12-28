@@ -301,3 +301,10 @@ Run from repo root:
 - Every change writes an `AuditLog` row (`user.suspended`, `user.unsuspended`, `workspace.plan_changed`) in the same save. `AuditLog.WorkspaceId` is now nullable (user actions belong to no workspace). Migration `AddPlatformAdmin` also adds the two `Users` columns and an index on `AuditLogs.CreatedAt`.
 - Health shows database reachability, last check, overdue monitors (next check more than 2 minutes late), pending and failed alerts, and whether SMTP and Stripe are configured.
 - Frontend: `/admin` (overview), `/admin/users|workspaces|plans|health|audit`, behind `AdminRoute`; a sidebar link appears for platform admins.
+
+## Admin hardening (built, step 16)
+- The admin area needs two things: a platform admin account **and** an admin token. `/api/admin/*` accepts only a JWT whose audience is `Jwt:AdminAudience` (default `PingBoardAdmin`), so a normal access token gets 403 there. The admin token lasts `Jwt:AdminTokenMinutes` (15), has no refresh token, and is issued only after an authenticator code.
+- `api/admin-auth` (normal token, platform admin only): `GET status`, `POST setup` (makes the secret, stored encrypted in `User.TotpSecret`), `POST enable {code}` (first code turns it on and returns an admin token), `POST token {code}` (returns an admin token). `TotpService` is RFC 6238 (SHA-1, 6 digits, 30 s, one step either side). A code can't be reused (`User.TotpLastStep`), and after 5 wrong codes the user is locked out for 15 minutes (in-memory per API instance).
+- The admin token is also valid on normal endpoints (same user); it is the reverse that is blocked.
+- To reset someone's two-factor: `UPDATE "Users" SET "TotpEnabled" = false, "TotpSecret" = NULL WHERE "Email" = '...';`
+- Frontend: `AdminRoute` shows the setup or code screen until an admin token exists (kept in `sessionStorage`, this tab only); a 401/403 from the admin API asks for a new code. The admin pages are lazy-loaded.

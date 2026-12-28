@@ -1,4 +1,5 @@
-import api from '@/services/api'
+import axios from 'axios'
+import { clearAdminSession, notifyAdminExpired, readAdminSession } from '@/services/admin-session'
 import type {
   AdminAuditEntry,
   AdminHealth,
@@ -8,6 +9,26 @@ import type {
   AdminUser,
   AdminWorkspace,
 } from '@/types/admin'
+
+// Same server as `api`, but it sends the admin token. If the server refuses it, the admin gate asks for a new code.
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL ?? '' })
+
+api.interceptors.request.use((config) => {
+  const session = readAdminSession()
+  if (session) config.headers.Authorization = `Bearer ${session.accessToken}`
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)) {
+      clearAdminSession()
+      notifyAdminExpired()
+    }
+    throw error
+  },
+)
 
 export const PAGE_SIZE = 25
 
