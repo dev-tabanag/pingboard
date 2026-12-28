@@ -53,6 +53,22 @@ export type AdminUser = {
   createdAt: string
 }
 
+export type AdminUserWorkspace = {
+  id: string
+  name: string
+  role: 'Owner' | 'Admin' | 'Member'
+  planName: string
+  monitorCount: number
+  joinedAt: string
+}
+
+export type AdminUserDetail = {
+  user: AdminUser
+  workspaces: AdminUserWorkspace[]
+  // The latest admin actions on this account, newest first.
+  activity: AdminAuditEntry[]
+}
+
 export type AdminWorkspace = {
   id: string
   name: string

@@ -139,6 +139,76 @@ namespace API.Services
             return new AdminPageModel<AdminUserModel> { Items = items, Total = await query.CountAsync(cancellationToken) };
         }
 
+        public async Task<ServiceResult<AdminUserDetailModel>> GetUserAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            var user = await QueryUsers(_context.Users.AsNoTracking().Where(u => u.Id == userId)).FirstOrDefaultAsync(cancellationToken);
+            if (user is null)
+            {
+                return ServiceResult<AdminUserDetailModel>.Fail(UserNotFound);
+            }
+
+            var workspaces = await _context.WorkspaceMembers.AsNoTracking()
+                .Where(m => m.UserId == userId)
+                .OrderBy(m => m.Workspace!.Name)
+                .Select(m => new AdminUserWorkspaceModel
+                {
+                    Id = m.WorkspaceId,
+                    Name = m.Workspace!.Name!,
+                    Role = m.Role.ToString(),
+                    PlanName = m.Workspace.Plan!.Name!,
+                    MonitorCount = m.Workspace.Monitors.Count,
+                    JoinedAt = m.JoinedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            var activity = await _context.AuditLogs.AsNoTracking()
+                .Where(a => a.EntityType == "User" && a.EntityId == userId)
+                .OrderByDescending(a => a.CreatedAt)
+                .Take(10)
+                .Select(a => new AdminAuditEntryModel
+                {
+                    Id = a.Id,
+                    CreatedAt = a.CreatedAt,
+                    Action = a.Action!,
+                    EntityType = a.EntityType!,
+                    EntityId = a.EntityId,
+                    WorkspaceId = a.WorkspaceId,
+                    AdminEmail = a.User!.Email,
+                    Details = a.Details!
+                })
+                .ToListAsync(cancellationToken);
+
+            return ServiceResult<AdminUserDetailModel>.Ok(new AdminUserDetailModel { User = user, Workspaces = workspaces, Activity = activity });
+        }
+
+        public async Task<ServiceResult<AdminUserModel>> SetPlatformAdminAsync(Guid adminId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default)
+        {
+            if (userId == adminId)
+            {
+                return ServiceResult<AdminUserModel>.Fail(ServiceError.Conflict("You can't change your own admin role."));
+            }
+
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            if (user is null)
+            {
+                return ServiceResult<AdminUserModel>.Fail(UserNotFound);
+            }
+
+            if (isAdmin && (user.IsSuspended || !user.EmailVerified))
+            {
+                return ServiceResult<AdminUserModel>.Fail(ServiceError.Conflict("Only a verified, active account can become a super admin."));
+            }
+
+            if (user.IsPlatformAdmin != isAdmin)
+            {
+                user.IsPlatformAdmin = isAdmin;
+                AddAudit(adminId, isAdmin ? "user.admin_granted" : "user.admin_revoked", "User", user.Id, null, new { user.Email }, _timeProvider.GetUtcNow().UtcDateTime);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            return ServiceResult<AdminUserModel>.Ok(await QueryUsers(_context.Users.AsNoTracking().Where(u => u.Id == userId)).FirstAsync(cancellationToken));
+        }
+
         public async Task<ServiceResult<AdminUserModel>> SetSuspendedAsync(Guid adminId, Guid userId, bool suspended, CancellationToken cancellationToken = default)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);

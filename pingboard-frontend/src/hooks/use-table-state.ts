@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 export type SortDir = 'asc' | 'desc'
 
@@ -11,6 +12,8 @@ export type TableQuery = {
   limit: number
   offset: number
 }
+
+const PAGE_SIZES = [10, 25, 50, 100]
 
 // A value that only follows `value` after it has stopped changing for `ms`. Keeps the search from asking the
 // server for every key press.
@@ -27,17 +30,54 @@ function useDebouncedValue<T>(value: T, ms: number) {
 
 type Defaults = { sort?: string; dir?: SortDir; filter?: string; pageSize?: number }
 
-// The state of one admin table: what is typed in the search box, the sort, the filter and the page. Changing the
-// search, sort, filter or page size always goes back to the first page.
+// The state of one admin table: what is typed in the search box, the sort, the filter and the page. It lives in the
+// address bar (?q=&sort=&dir=&filter=&size=&page=), so a refresh, the back button or a shared link keeps the table
+// as it was. Changing the search, sort, filter or page size always goes back to the first page.
 export function useTableState(defaults: Defaults = {}) {
-  const [searchInput, setSearchInput] = useState('')
-  const [sort, setSort] = useState(defaults.sort ?? '')
-  const [dir, setDir] = useState<SortDir>(defaults.dir ?? 'asc')
-  const [filter, setFilter] = useState(defaults.filter ?? '')
-  const [pageSize, setPageSizeState] = useState(defaults.pageSize ?? 25)
-  const [page, setPage] = useState(0)
+  const [params, setParams] = useSearchParams()
 
+  const defaultSort = defaults.sort ?? ''
+  const defaultDir = defaults.dir ?? 'asc'
+  const defaultFilter = defaults.filter ?? ''
+  const defaultSize = defaults.pageSize ?? 25
+
+  const sort = params.get('sort') ?? defaultSort
+  const dir: SortDir = (params.get('dir') ?? defaultDir) === 'desc' ? 'desc' : 'asc'
+  const filter = params.get('filter') ?? defaultFilter
+  const requestedSize = Number(params.get('size'))
+  const pageSize = PAGE_SIZES.includes(requestedSize) ? requestedSize : defaultSize
+  const requestedPage = Number(params.get('page'))
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage - 1 : 0
+  const urlSearch = params.get('q') ?? ''
+
+  // The text in the box follows what is typed at once; the address bar and the server follow it after a pause.
+  const [searchInput, setSearchInputState] = useState(urlSearch)
   const search = useDebouncedValue(searchInput.trim(), 300)
+
+  // Writes some keys of the address bar. A value equal to its default is left out, to keep the link short.
+  const update = useCallback(
+    (changes: Record<string, string | number | null>, keepPage = false) => {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          for (const [key, value] of Object.entries(changes)) {
+            if (value === null || value === '') next.delete(key)
+            else next.set(key, String(value))
+          }
+          if (!keepPage && !('page' in changes)) next.delete('page')
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setParams],
+  )
+
+  useEffect(() => {
+    if (search !== urlSearch) update({ q: search })
+    // Only the debounced text should write to the address bar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search])
 
   const query: TableQuery = { search, sort, dir, filter, limit: pageSize, offset: page * pageSize }
 
@@ -51,28 +91,14 @@ export function useTableState(defaults: Defaults = {}) {
     filter,
     // True while the typed text has not been sent yet.
     isSearchPending: searchInput.trim() !== search,
-    setSearchInput: (value: string) => {
-      setSearchInput(value)
-      setPage(0)
-    },
-    setFilter: (value: string) => {
-      setFilter(value)
-      setPage(0)
-    },
-    setPage,
-    setPageSize: (value: number) => {
-      setPageSizeState(value)
-      setPage(0)
-    },
+    setSearchInput: (value: string) => setSearchInputState(value),
+    setFilter: (value: string) => update({ filter: value === defaultFilter ? null : value }),
+    setPage: (value: number) => update({ page: value > 0 ? value + 1 : null }, true),
+    setPageSize: (value: number) => update({ size: value === defaultSize ? null : value }),
     // A new column starts in `firstDir`; the same column flips between ascending and descending.
     toggleSort: (key: string, firstDir: SortDir = 'asc') => {
-      if (sort === key) {
-        setDir(dir === 'asc' ? 'desc' : 'asc')
-      } else {
-        setSort(key)
-        setDir(firstDir)
-      }
-      setPage(0)
+      const nextDir: SortDir = sort === key ? (dir === 'asc' ? 'desc' : 'asc') : firstDir
+      update({ sort: key === defaultSort ? null : key, dir: nextDir === defaultDir && key === defaultSort ? null : nextDir })
     },
   }
 }

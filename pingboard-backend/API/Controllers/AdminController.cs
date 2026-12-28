@@ -32,6 +32,46 @@ namespace API.Controllers
         public async Task<ActionResult<AdminPageModel<AdminUserModel>>> Users([FromQuery] AdminListQueryModel list, CancellationToken cancellationToken = default) =>
             await _adminService.GetUsersAsync(Normalize(list), cancellationToken);
 
+        /// <summary>One user: account, workspaces and the latest admin actions on it.</summary>
+        [HttpGet("users/{userId:guid}")]
+        [ProducesResponseType(typeof(AdminUserDetailModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<AdminUserDetailModel>> GetUser(Guid userId, CancellationToken cancellationToken)
+        {
+            var result = await _adminService.GetUserAsync(userId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
+        /// <summary>Makes a user a super admin.</summary>
+        [HttpPost("users/{userId:guid}/make-admin")]
+        [ProducesResponseType(typeof(AdminUserModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<ActionResult<AdminUserModel>> MakeAdmin(Guid userId, CancellationToken cancellationToken) => SetPlatformAdmin(userId, true, cancellationToken);
+
+        /// <summary>Takes the super admin role away (not from yourself).</summary>
+        [HttpPost("users/{userId:guid}/remove-admin")]
+        [ProducesResponseType(typeof(AdminUserModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public Task<ActionResult<AdminUserModel>> RemoveAdmin(Guid userId, CancellationToken cancellationToken) => SetPlatformAdmin(userId, false, cancellationToken);
+
+        private async Task<ActionResult<AdminUserModel>> SetPlatformAdmin(Guid userId, bool isAdmin, CancellationToken cancellationToken)
+        {
+            var result = await _adminService.SetPlatformAdminAsync(User.GetUserId(), userId, isAdmin, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
         /// <summary>Suspends a user: they are signed out and can't sign in until unsuspended.</summary>
         [HttpPost("users/{userId:guid}/suspend")]
         [ProducesResponseType(typeof(AdminUserModel), StatusCodes.Status200OK)]

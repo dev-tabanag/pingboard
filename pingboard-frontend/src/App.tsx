@@ -32,6 +32,7 @@ const AdminHealthPage = lazy(() => import('@/pages/admin/AdminHealthPage'))
 const AdminIncidentsPage = lazy(() => import('@/pages/admin/AdminIncidentsPage'))
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'))
 const AdminPlansPage = lazy(() => import('@/pages/admin/AdminPlansPage'))
+const AdminUserDetailPage = lazy(() => import('@/pages/admin/AdminUserDetailPage'))
 const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'))
 const AdminWorkspacesPage = lazy(() => import('@/pages/admin/AdminWorkspacesPage'))
 
@@ -70,6 +71,7 @@ const App = () => {
           <Route path="/admin" element={<AdminShell />}>
             <Route index element={<AdminOverviewPage />} />
             <Route path="users" element={<AdminUsersPage />} />
+            <Route path="users/:userId" element={<AdminUserDetailPage />} />
             <Route path="workspaces" element={<AdminWorkspacesPage />} />
             <Route path="incidents" element={<AdminIncidentsPage />} />
             <Route path="plans" element={<AdminPlansPage />} />
