@@ -110,7 +110,7 @@ const AlertsPage = () => {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
       {/* Header */}
       <PageHeader title="Alerts" description="Where PingBoard tells you when a monitor goes down, and again when it recovers." />
 

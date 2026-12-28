@@ -69,7 +69,7 @@ const MaintenancePage = () => {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
       <PageHeader title="Maintenance" description="Planned work. While it runs, failing checks open no incident and send no alert." />
 
       {canManage && (
