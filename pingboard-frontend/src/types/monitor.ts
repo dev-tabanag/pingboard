@@ -19,6 +19,12 @@ export type WorkspaceMonitor = {
   intervalSeconds: number
   timeoutSeconds: number
   followRedirects: boolean
+  // The page must contain this text (null = not checked).
+  expectedKeyword: string | null
+  // Fail the check when the SSL certificate expires within this many days (null = not checked).
+  sslExpiryWarnDays: number | null
+  // When the SSL certificate expires, as of the last probe.
+  sslExpiresAt: string | null
   // Only sent to owners and admins; members get null.
   requestHeaders: Record<string, string> | null
   requestBody: string | null
@@ -32,7 +38,7 @@ export type WorkspaceMonitor = {
   createdAt: string
 }
 
-export type CheckErrorType = 'None' | 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus' | 'Blocked' | 'Other'
+export type CheckErrorType = 'None' | 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus' | 'Blocked' | 'Other' | 'KeywordMissing' | 'CertificateExpiring'
 
 export type CheckResult = {
   checkedAt: string
@@ -61,6 +67,8 @@ export type MonitorRequest = {
   intervalSeconds: number
   timeoutSeconds: number
   followRedirects: boolean
+  expectedKeyword: string | null
+  sslExpiryWarnDays: number | null
   requestHeaders: Record<string, string> | null
   requestBody: string | null
 }

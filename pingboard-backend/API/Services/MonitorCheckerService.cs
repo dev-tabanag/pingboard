@@ -19,6 +19,10 @@ namespace API.Services
         private const int MaxMessageLength = 300;
         private static readonly TimeSpan PerAddressConnectTimeout = TimeSpan.FromSeconds(5);
 
+        // How much of a page is searched for the keyword, and how often the SSL certificate is probed again.
+        private const int MaxBodyBytes = 1024 * 1024;
+        private static readonly TimeSpan CertificateRecheck = TimeSpan.FromHours(6);
+
         private readonly ILogger<MonitorCheckerService> _logger;
         private readonly bool _allowInternalAddresses;
 
@@ -56,7 +60,13 @@ namespace API.Services
 
                 if (statusCode == monitor.ExpectedStatusCode)
                 {
-                    return new CheckOutcome(true, statusCode, elapsedMs, CheckErrorType.None, null);
+                    if (!string.IsNullOrEmpty(monitor.ExpectedKeyword) && !await BodyContainsAsync(response, monitor.ExpectedKeyword, timeout.Token))
+                    {
+                        return new CheckOutcome(false, statusCode, elapsedMs, CheckErrorType.KeywordMissing,
+                            $"The page doesn't contain \"{Truncate(monitor.ExpectedKeyword)}\".");
+                    }
+
+                    return await CheckCertificateAsync(monitor, new CheckOutcome(true, statusCode, elapsedMs, CheckErrorType.None, null), timeout.Token);
                 }
 
                 return new CheckOutcome(false, statusCode, elapsedMs, CheckErrorType.UnexpectedStatus,
@@ -75,6 +85,102 @@ namespace API.Services
             catch (Exception exception)
             {
                 return Classify(exception, monitor);
+            }
+        }
+
+        // Reads at most the first MaxBodyBytes of the page and looks for the text, ignoring case.
+        private static async Task<bool> BodyContainsAsync(HttpResponseMessage response, string keyword, CancellationToken cancellationToken)
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var buffer = new byte[MaxBodyBytes];
+            var length = 0;
+            while (length < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                length += read;
+            }
+
+            return Encoding.UTF8.GetString(buffer, 0, length).Contains(keyword, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // For a monitor with a certificate warning: finds out when the certificate expires (probing at most every six
+        // hours) and turns a certificate that is about to expire into a failed check. A probe that fails changes nothing:
+        // a broken certificate already fails the normal request.
+        private async Task<CheckOutcome> CheckCertificateAsync(UptimeMonitor monitor, CheckOutcome passed, CancellationToken cancellationToken)
+        {
+            if (monitor.SslExpiryWarnDays is not { } warnDays || !monitor.Url!.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return passed;
+            }
+
+            var now = DateTime.UtcNow;
+            var expiresAt = monitor.SslExpiresAt;
+            DateTime? checkedAt = null;
+
+            if (monitor.SslCheckedAt is null || now - monitor.SslCheckedAt.Value > CertificateRecheck)
+            {
+                var probed = await ProbeCertificateAsync(new Uri(monitor.Url), cancellationToken);
+                if (probed is not null)
+                {
+                    expiresAt = probed;
+                    checkedAt = now;
+                }
+            }
+
+            var message = expiresAt is { } expiry ? DescribeExpiry(now, expiry, warnDays) : null;
+            return message is null
+                ? passed with { SslExpiresAt = expiresAt, SslCheckedAt = checkedAt }
+                : passed with { IsUp = false, ErrorType = CheckErrorType.CertificateExpiring, ErrorMessage = message, SslExpiresAt = expiresAt, SslCheckedAt = checkedAt };
+        }
+
+        // The failure message when the certificate expires within `warnDays` (or already has); null when it is fine.
+        public static string? DescribeExpiry(DateTime now, DateTime expiresAt, int warnDays)
+        {
+            if (expiresAt <= now)
+            {
+                return $"The SSL certificate expired on {expiresAt:yyyy-MM-dd}.";
+            }
+
+            if (expiresAt - now > TimeSpan.FromDays(warnDays))
+            {
+                return null;
+            }
+
+            var days = (int)Math.Ceiling((expiresAt - now).TotalDays);
+            return $"The SSL certificate expires in {days} {(days == 1 ? "day" : "days")} (on {expiresAt:yyyy-MM-dd}).";
+        }
+
+        // Opens a TLS connection the same safe way requests are made (the address is checked) and reads the
+        // certificate's expiry date. Null when it could not be read.
+        private async Task<DateTime?> ProbeCertificateAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await using var network = await ConnectToAsync(uri.DnsSafeHost, uri.Port, cancellationToken);
+                DateTime? expires = null;
+                await using var ssl = new SslStream(network, leaveInnerStreamOpen: false, (_, certificate, _, _) =>
+                {
+                    // Accepted on purpose: this only reads the date. Whether the certificate is trusted is decided by the
+                    // normal request, which fails the check when it is not.
+                    if (certificate is not null)
+                    {
+                        expires = new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate).NotAfter.ToUniversalTime();
+                    }
+
+                    return true;
+                });
+                await ssl.AuthenticateAsClientAsync(uri.DnsSafeHost);
+                return expires;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogDebug(exception, "Could not read the SSL certificate of {Host}.", uri.Host);
+                return null;
             }
         }
 
@@ -101,9 +207,12 @@ namespace API.Services
         // Opens every connection, including the ones for redirects. The name is resolved here and the address is
         // checked, then the socket connects to that exact address, so a public name that points at a private
         // address (DNS rebinding) is refused.
-        private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+        private ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken) =>
+            ConnectToAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, cancellationToken);
+
+        private async ValueTask<Stream> ConnectToAsync(string host, int port, CancellationToken cancellationToken)
         {
-            var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
+            var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken);
 
             var allowed = _allowInternalAddresses
                 ? addresses
@@ -125,7 +234,7 @@ namespace API.Services
                 var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
-                    await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), attempt.Token);
+                    await socket.ConnectAsync(new IPEndPoint(address, port), attempt.Token);
                     return new NetworkStream(socket, ownsSocket: true);
                 }
                 catch (Exception exception)

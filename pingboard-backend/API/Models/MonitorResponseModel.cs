@@ -22,6 +22,13 @@ namespace API.Models
 
         public bool FollowRedirects { get; set; }
 
+        public string? ExpectedKeyword { get; set; }
+
+        public int? SslExpiryWarnDays { get; set; }
+
+        // When the SSL certificate expires, as of the last probe (null until probed, or without a warning set).
+        public DateTime? SslExpiresAt { get; set; }
+
         // Only filled in for Owners and Admins: headers and bodies often hold secrets such as API tokens.
         public Dictionary<string, string>? RequestHeaders { get; set; }
 

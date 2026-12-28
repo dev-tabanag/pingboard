@@ -51,6 +51,8 @@ const formatHeaders = (headers: Record<string, string> | null) =>
 const MonitorForm = ({ monitor, minIntervalSeconds, isSubmitting, error, onSubmit, onCancel }: MonitorFormProps) => {
   const [method, setMethod] = useState<ApiHttpMethod>(monitor?.method ?? 'Get')
   const [followRedirects, setFollowRedirects] = useState<boolean>(monitor?.followRedirects ?? true)
+  const [url, setUrl] = useState<string>(monitor?.url ?? '')
+  const [warnCertificate, setWarnCertificate] = useState<boolean>(monitor?.sslExpiryWarnDays != null)
   const [headersError, setHeadersError] = useState<string | null>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
 
@@ -63,6 +65,8 @@ const MonitorForm = ({ monitor, minIntervalSeconds, isSubmitting, error, onSubmi
   const intervals = INTERVAL_CHOICES.filter((seconds) => seconds >= minIntervalSeconds)
   if (monitor && !intervals.includes(monitor.intervalSeconds)) intervals.push(monitor.intervalSeconds)
   intervals.sort((a, b) => a - b)
+
+  const isHttps = url.trim().toLowerCase().startsWith('https://')
 
   const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -83,6 +87,8 @@ const MonitorForm = ({ monitor, minIntervalSeconds, isSubmitting, error, onSubmi
       intervalSeconds: Number(form.get('interval')),
       timeoutSeconds: Number(form.get('timeout')),
       followRedirects,
+      expectedKeyword: method === 'Head' ? null : String(form.get('keyword') ?? '').trim() || null,
+      sslExpiryWarnDays: isHttps && warnCertificate ? Number(form.get('sslDays')) : null,
       requestHeaders: parsed.headers,
       requestBody: method === 'Post' ? String(form.get('body') ?? '') || null : null,
     })
@@ -115,7 +121,8 @@ const MonitorForm = ({ monitor, minIntervalSeconds, isSubmitting, error, onSubmi
           id="monitor-url"
           name="url"
           type="url"
-          defaultValue={monitor?.url}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
           placeholder="https://example.com/health"
           autoComplete="off"
           autoCapitalize="none"
@@ -200,6 +207,56 @@ const MonitorForm = ({ monitor, minIntervalSeconds, isSubmitting, error, onSubmi
           />
         </div>
       </div>
+
+      {/* Page text */}
+      {method !== 'Head' && (
+        <div className="grid gap-2">
+          <Label htmlFor="monitor-keyword" className="text-sm font-medium">
+            Page must contain <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Input
+            id="monitor-keyword"
+            name="keyword"
+            defaultValue={monitor?.expectedKeyword ?? ''}
+            placeholder="for example: All systems operational"
+            autoComplete="off"
+            maxLength={200}
+            className="h-11 rounded-xl text-base"
+          />
+          <p className="text-sm text-muted-foreground">The check fails when this text is missing from the first 1 MB of the page. Capitals don't matter.</p>
+        </div>
+      )}
+
+      {/* Certificate */}
+      {isHttps && (
+        <div className="grid gap-3 rounded-xl border border-border px-4 py-3">
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="monitor-ssl" className="grid gap-0.5 text-sm font-medium">
+              Warn before the SSL certificate expires
+              <span className="text-sm font-normal text-muted-foreground">Counts as a failed check, so you get an alert in time.</span>
+            </Label>
+            <Switch id="monitor-ssl" checked={warnCertificate} onCheckedChange={setWarnCertificate} />
+          </div>
+          {warnCertificate && (
+            <div className="flex items-center gap-2 text-sm">
+              <Label htmlFor="monitor-ssl-days" className="font-normal">
+                Warn
+              </Label>
+              <Input
+                id="monitor-ssl-days"
+                name="sslDays"
+                type="number"
+                min={1}
+                max={90}
+                defaultValue={monitor?.sslExpiryWarnDays ?? 14}
+                required
+                className="h-10 w-20 rounded-xl text-base"
+              />
+              <span>days before it expires</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Redirects */}
       <div className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">

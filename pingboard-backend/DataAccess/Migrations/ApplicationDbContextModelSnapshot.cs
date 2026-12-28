@@ -681,6 +681,10 @@ namespace DataAccess.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("ExpectedKeyword")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("ExpectedStatusCode")
                         .HasColumnType("integer");
 
@@ -717,6 +721,15 @@ namespace DataAccess.Migrations
 
                     b.Property<string>("RequestHeaders")
                         .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("SslCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SslExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("SslExpiryWarnDays")
+                        .HasColumnType("integer");
 
                     b.Property<int>("TimeoutSeconds")
                         .HasColumnType("integer");

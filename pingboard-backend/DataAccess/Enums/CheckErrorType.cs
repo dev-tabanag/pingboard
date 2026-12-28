@@ -10,6 +10,10 @@ namespace DataAccess.Enums
         UnexpectedStatus,
         // The address is private or internal, so the worker refused to connect (SSRF protection).
         Blocked,
-        Other
+        Other,
+        // The page answered, but the text the monitor looks for is not in it.
+        KeywordMissing,
+        // The page answered, but its SSL certificate expires soon (or has expired).
+        CertificateExpiring
     }
 }
