@@ -20,13 +20,15 @@ namespace API.Services
         private readonly TimeProvider _timeProvider;
         private readonly SmtpSettings _smtp;
         private readonly StripeSettings _stripe;
+        private readonly BillingSettings _billing;
 
-        public AdminService(ApplicationDbContext context, TimeProvider timeProvider, IOptions<SmtpSettings> smtp, IOptions<StripeSettings> stripe)
+        public AdminService(ApplicationDbContext context, TimeProvider timeProvider, IOptions<SmtpSettings> smtp, IOptions<StripeSettings> stripe, IOptions<BillingSettings> billing)
         {
             _context = context;
             _timeProvider = timeProvider;
             _smtp = smtp.Value;
             _stripe = stripe.Value;
+            _billing = billing.Value;
         }
 
         public async Task<AdminOverviewModel> GetOverviewAsync(CancellationToken cancellationToken = default)
@@ -204,6 +206,7 @@ namespace API.Services
                 PlanName = w.Plan!.Name,
                 w.SubscriptionStatus,
                 HasSubscription = w.StripeSubscriptionId != null,
+                IsDemoSubscription = w.StripeSubscriptionId != null && w.StripeSubscriptionId.StartsWith("demo_"),
                 OwnerEmail = w.Members.Where(m => m.Role == WorkspaceRole.Owner).Select(m => m.User!.Email).FirstOrDefault(),
                 MemberCount = w.Members.Count,
                 MonitorCount = w.Monitors.Count,
@@ -233,6 +236,7 @@ namespace API.Services
                     PlanName = r.PlanName!,
                     SubscriptionStatus = r.SubscriptionStatus.ToString(),
                     HasSubscription = r.HasSubscription,
+                    IsDemoSubscription = r.IsDemoSubscription,
                     OwnerEmail = r.OwnerEmail,
                     MemberCount = r.MemberCount,
                     MonitorCount = r.MonitorCount,
@@ -253,7 +257,7 @@ namespace API.Services
             if (workspace.StripeSubscriptionId is not null)
             {
                 return ServiceResult<AdminWorkspaceModel>.Fail(ServiceError.Conflict(
-                    "This workspace pays through Stripe. Its plan follows the subscription."));
+                    "This workspace has a subscription. Its plan follows the subscription."));
             }
 
             var plan = await _context.Plans.FirstOrDefaultAsync(p => p.Id == request.PlanId, cancellationToken);
@@ -280,6 +284,7 @@ namespace API.Services
                     PlanName = w.Plan!.Name!,
                     SubscriptionStatus = w.SubscriptionStatus.ToString(),
                     HasSubscription = w.StripeSubscriptionId != null,
+                    IsDemoSubscription = w.StripeSubscriptionId != null && w.StripeSubscriptionId.StartsWith("demo_"),
                     OwnerEmail = w.Members.Where(m => m.Role == WorkspaceRole.Owner).Select(m => m.User!.Email).FirstOrDefault(),
                     MemberCount = w.Members.Count,
                     MonitorCount = w.Monitors.Count,
@@ -403,7 +408,8 @@ namespace API.Services
             {
                 ServerTime = now,
                 EmailConfigured = _smtp.IsConfigured,
-                BillingConfigured = _stripe.IsConfigured,
+                BillingConfigured = _stripe.IsConfigured || _billing.DemoMode,
+                BillingDemo = _billing.DemoMode && !_stripe.IsConfigured,
                 DatabaseOk = await _context.Database.CanConnectAsync(cancellationToken)
             };
 

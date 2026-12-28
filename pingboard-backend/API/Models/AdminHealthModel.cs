@@ -25,5 +25,8 @@ namespace API.Models
         public bool EmailConfigured { get; set; }
 
         public bool BillingConfigured { get; set; }
+
+        // True when billing is the built-in demo (no payment provider).
+        public bool BillingDemo { get; set; }
     }
 }

@@ -15,6 +15,9 @@ namespace API.Models
         // True when Stripe manages the plan, so it can't be changed by hand here.
         public bool HasSubscription { get; set; }
 
+        // True when the subscription comes from the built-in demo billing, not from Stripe.
+        public bool IsDemoSubscription { get; set; }
+
         public string? OwnerEmail { get; set; }
 
         public int MemberCount { get; set; }

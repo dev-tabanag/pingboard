@@ -18,3 +18,14 @@ export async function openBillingPortal(workspaceId: string) {
   const { data } = await api.post<{ url: string }>(`${url(workspaceId)}/portal`)
   return data.url
 }
+
+// Demo billing only: no payment, the plan just changes.
+export async function demoSubscribe(workspaceId: string, planId: string) {
+  const { data } = await api.post<Billing>(`${url(workspaceId)}/demo/subscribe`, { planId })
+  return data
+}
+
+export async function demoCancel(workspaceId: string) {
+  const { data } = await api.post<Billing>(`${url(workspaceId)}/demo/cancel`)
+  return data
+}

@@ -1,5 +1,6 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { getBilling, openBillingPortal, startCheckout } from '@/services/billing'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useWorkspacesKey } from '@/hooks/use-workspaces'
+import { demoCancel, demoSubscribe, getBilling, openBillingPortal, startCheckout } from '@/services/billing'
 import type { Billing } from '@/types/billing'
 
 // Only owners and admins may see billing; pass `enabled: false` for everyone else.
@@ -26,4 +27,26 @@ export function useOpenBillingPortal(workspaceId: string) {
     mutationFn: () => openBillingPortal(workspaceId),
     onSuccess: (url) => window.location.assign(url),
   })
+}
+
+// Demo billing: the answer is the new billing state. The workspace list carries the plan name and limits, so it reloads.
+function useDemoBillingMutation<TVariables>(workspaceId: string, mutationFn: (variables: TVariables) => Promise<Billing>) {
+  const queryClient = useQueryClient()
+  const workspacesKey = useWorkspacesKey()
+
+  return useMutation({
+    mutationFn,
+    onSuccess: (billing) => {
+      queryClient.setQueryData(['billing', workspaceId], billing)
+      return queryClient.invalidateQueries({ queryKey: workspacesKey })
+    },
+  })
+}
+
+export function useDemoSubscribe(workspaceId: string) {
+  return useDemoBillingMutation(workspaceId, (planId: string) => demoSubscribe(workspaceId, planId))
+}
+
+export function useDemoCancel(workspaceId: string) {
+  return useDemoBillingMutation(workspaceId, () => demoCancel(workspaceId))
 }

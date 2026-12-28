@@ -53,6 +53,42 @@ namespace API.Controllers
             return result.Value!;
         }
 
+        /// <summary>Demo billing only: moves the workspace to a paid plan without a payment.</summary>
+        [HttpPost("demo/subscribe")]
+        [ProducesResponseType(typeof(BillingResponseModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<BillingResponseModel>> DemoSubscribe(Guid workspaceId, CheckoutRequestModel request, CancellationToken cancellationToken)
+        {
+            var result = await _billingService.DemoSubscribeAsync(User.GetUserId(), workspaceId, request.PlanId!.Value, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
+        /// <summary>Demo billing only: ends the demo subscription (back to Free).</summary>
+        [HttpPost("demo/cancel")]
+        [ProducesResponseType(typeof(BillingResponseModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<BillingResponseModel>> DemoCancel(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            var result = await _billingService.DemoCancelAsync(User.GetUserId(), workspaceId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
         /// <summary>Opens the Stripe billing portal (payment method, invoices, change or cancel the plan).</summary>
         [HttpPost("portal")]
         [ProducesResponseType(typeof(BillingLinkResponseModel), StatusCodes.Status200OK)]

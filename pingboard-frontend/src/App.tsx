@@ -12,6 +12,7 @@ import AccountPage from '@/pages/AccountPage'
 import AlertsPage from '@/pages/AlertsPage'
 import BillingPage from '@/pages/BillingPage'
 import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
+import DemoCheckoutPage from '@/pages/DemoCheckoutPage'
 import DashboardPage from '@/pages/DashboardPage'
 import DeploysPage from '@/pages/DeploysPage'
 import HomePage from '@/pages/HomePage'
@@ -106,6 +107,7 @@ const App = () => {
             <Route path="/team" element={<TeamPage />} />
             <Route path="/workspace" element={<WorkspaceSettingsPage />} />
             <Route path="/billing" element={<BillingPage />} />
+            <Route path="/billing/demo-checkout" element={<DemoCheckoutPage />} />
           </Route>
         </Route>
       </Route>
@@ -116,4 +118,3 @@ const App = () => {
 }
 
 export default App
-

@@ -28,7 +28,12 @@ const AdminHealthPage = () => {
     { label: 'Failed alerts (24 h)', value: String(data.failedAlertsLast24Hours), ok: data.failedAlertsLast24Hours === 0, hint: 'Gave up after the retries' },
     { label: 'Ongoing incidents', value: String(data.ongoingIncidents), hint: 'Across all workspaces' },
     { label: 'Email (SMTP)', value: data.emailConfigured ? 'Configured' : 'Not configured', ok: data.emailConfigured, hint: 'Invitations and email alerts' },
-    { label: 'Billing (Stripe)', value: data.billingConfigured ? 'Configured' : 'Not configured', ok: data.billingConfigured, hint: 'Checkout and the billing portal' },
+    {
+      label: 'Billing',
+      value: data.billingDemo ? 'Demo mode' : data.billingConfigured ? 'Stripe configured' : 'Not configured',
+      ok: data.billingConfigured,
+      hint: data.billingDemo ? 'Fake checkout, nothing is charged' : 'Checkout and the billing portal',
+    },
   ]
 
   return (
