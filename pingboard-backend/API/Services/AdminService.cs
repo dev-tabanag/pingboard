@@ -32,6 +32,9 @@ namespace API.Services
         public async Task<AdminOverviewModel> GetOverviewAsync(CancellationToken cancellationToken = default)
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var today = DateOnly.FromDateTime(now);
+            var since30 = now.Date.AddDays(-29);
+            var since14 = today.AddDays(-13);
 
             var byPlan = await _context.Workspaces
                 .AsNoTracking()
@@ -39,16 +42,60 @@ namespace API.Services
                 .Select(g => new AdminPlanCountModel { PlanName = g.Key!, Count = g.Count() })
                 .ToListAsync(cancellationToken);
 
+            var signups = await _context.Users.AsNoTracking()
+                .Where(u => u.CreatedAt >= since30)
+                .GroupBy(u => u.CreatedAt.Date)
+                .Select(g => new { Day = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken);
+
+            var incidents = await _context.Incidents.AsNoTracking()
+                .Where(i => i.StartedAt >= since30)
+                .GroupBy(i => i.StartedAt.Date)
+                .Select(g => new { Day = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken);
+
+            var checks = await _context.MonitorDailyStats.AsNoTracking()
+                .Where(d => d.Date >= since14)
+                .GroupBy(d => d.Date)
+                .Select(g => new { g.Key, Total = g.Sum(d => (long)d.TotalChecks), Up = g.Sum(d => (long)d.UpChecks) })
+                .ToListAsync(cancellationToken);
+
+            var recentUsers = await QueryUsers(_context.Users.AsNoTracking())
+                .OrderByDescending(u => u.CreatedAt)
+                .Take(6)
+                .ToListAsync(cancellationToken);
+
+            var recentIncidents = await QueryIncidents(_context.Incidents.AsNoTracking())
+                .Take(8)
+                .ToListAsync(cancellationToken);
+
             return new AdminOverviewModel
             {
                 Users = await _context.Users.CountAsync(cancellationToken),
                 UsersLast7Days = await _context.Users.CountAsync(u => u.CreatedAt >= now.AddDays(-7), cancellationToken),
+                SuspendedUsers = await _context.Users.CountAsync(u => u.IsSuspended, cancellationToken),
+                ActiveUsersLast7Days = await _context.RefreshTokens
+                    .Where(t => t.CreatedAt >= now.AddDays(-7))
+                    .Select(t => t.UserId)
+                    .Distinct()
+                    .CountAsync(cancellationToken),
                 Workspaces = await _context.Workspaces.CountAsync(cancellationToken),
                 PaidWorkspaces = await _context.Workspaces.CountAsync(w => w.StripeSubscriptionId != null, cancellationToken),
                 Monitors = await _context.Monitors.CountAsync(cancellationToken),
                 ActiveMonitors = await _context.Monitors.CountAsync(m => m.IsActive, cancellationToken),
                 OngoingIncidents = await _context.Incidents.CountAsync(i => i.ResolvedAt == null, cancellationToken),
-                WorkspacesByPlan = byPlan.OrderBy(p => p.PlanName).ToList()
+                IncidentsLast24Hours = await _context.Incidents.CountAsync(i => i.StartedAt >= now.AddHours(-24), cancellationToken),
+                WorkspacesByPlan = byPlan.OrderBy(p => p.PlanName).ToList(),
+                SignupsByDay = FillDays(signups.ToDictionary(s => DateOnly.FromDateTime(s.Day), s => s.Count), today, 30),
+                IncidentsByDay = FillDays(incidents.ToDictionary(s => DateOnly.FromDateTime(s.Day), s => s.Count), today, 30),
+                ChecksByDay = Enumerable.Range(0, 14)
+                    .Select(i => since14.AddDays(i))
+                    .Select(day => checks.FirstOrDefault(c => c.Key == day) is { } c
+                        ? new AdminDayChecksModel { Date = day, TotalChecks = c.Total, UpChecks = c.Up }
+                        : new AdminDayChecksModel { Date = day })
+                    .ToList(),
+                RecentUsers = recentUsers,
+                RecentIncidents = recentIncidents
             };
         }
 
@@ -61,21 +108,10 @@ namespace API.Services
                 query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, "\\") || EF.Functions.ILike(u.FullName!, pattern, "\\"));
             }
 
-            var items = await query
+            var items = await QueryUsers(query)
                 .OrderByDescending(u => u.CreatedAt)
                 .Skip(offset)
                 .Take(limit)
-                .Select(u => new AdminUserModel
-                {
-                    Id = u.Id,
-                    Email = u.Email!,
-                    FullName = u.FullName!,
-                    EmailVerified = u.EmailVerified,
-                    IsSuspended = u.IsSuspended,
-                    IsPlatformAdmin = u.IsPlatformAdmin,
-                    WorkspaceCount = u.WorkspaceMemberships.Count,
-                    CreatedAt = u.CreatedAt
-                })
                 .ToListAsync(cancellationToken);
 
             return new AdminPageModel<AdminUserModel> { Items = items, Total = await query.CountAsync(cancellationToken) };
@@ -117,6 +153,7 @@ namespace API.Services
                 IsSuspended = user.IsSuspended,
                 IsPlatformAdmin = user.IsPlatformAdmin,
                 WorkspaceCount = await _context.WorkspaceMembers.CountAsync(m => m.UserId == user.Id, cancellationToken),
+                LastActiveAt = await _context.RefreshTokens.Where(t => t.UserId == user.Id).MaxAsync(t => (DateTime?)t.CreatedAt, cancellationToken),
                 CreatedAt = user.CreatedAt
             });
         }
@@ -234,6 +271,28 @@ namespace API.Services
                 })
                 .ToListAsync(cancellationToken);
 
+        public async Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(string? status, int limit, int offset, CancellationToken cancellationToken = default)
+        {
+            var query = _context.Incidents.AsNoTracking().AsQueryable();
+            switch (status?.ToLowerInvariant())
+            {
+                case null or "" or "all":
+                    break;
+                case "ongoing":
+                    query = query.Where(i => i.ResolvedAt == null);
+                    break;
+                case "resolved":
+                    query = query.Where(i => i.ResolvedAt != null);
+                    break;
+                default:
+                    return ServiceResult<AdminPageModel<AdminIncidentModel>>.Fail(ServiceError.BadRequest("The status must be All, Ongoing or Resolved."));
+            }
+
+            var items = await QueryIncidents(query).Skip(offset).Take(limit).ToListAsync(cancellationToken);
+            return ServiceResult<AdminPageModel<AdminIncidentModel>>.Ok(
+                new AdminPageModel<AdminIncidentModel> { Items = items, Total = await query.CountAsync(cancellationToken) });
+        }
+
         public async Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(int limit, int offset, CancellationToken cancellationToken = default)
         {
             var items = await _context.AuditLogs
@@ -283,6 +342,44 @@ namespace API.Services
             health.OngoingIncidents = await _context.Incidents.CountAsync(i => i.ResolvedAt == null, cancellationToken);
             return health;
         }
+
+        private IQueryable<AdminUserModel> QueryUsers(IQueryable<User> users) =>
+            users.Select(u => new AdminUserModel
+            {
+                Id = u.Id,
+                Email = u.Email!,
+                FullName = u.FullName!,
+                EmailVerified = u.EmailVerified,
+                IsSuspended = u.IsSuspended,
+                IsPlatformAdmin = u.IsPlatformAdmin,
+                WorkspaceCount = u.WorkspaceMemberships.Count,
+                LastActiveAt = u.RefreshTokens.Max(t => (DateTime?)t.CreatedAt),
+                CreatedAt = u.CreatedAt
+            });
+
+        // Newest first.
+        private static IQueryable<AdminIncidentModel> QueryIncidents(IQueryable<Incident> incidents) =>
+            incidents
+                .OrderByDescending(i => i.StartedAt)
+                .Select(i => new AdminIncidentModel
+                {
+                    Id = i.Id,
+                    MonitorName = i.Monitor!.Name!,
+                    MonitorUrl = i.Monitor.Url!,
+                    WorkspaceId = i.Monitor.WorkspaceId,
+                    WorkspaceName = i.Monitor.Workspace!.Name!,
+                    StartedAt = i.StartedAt,
+                    ResolvedAt = i.ResolvedAt,
+                    ErrorType = i.ErrorType.ToString(),
+                    ErrorMessage = i.ErrorMessage
+                });
+
+        // One entry for each of the last `days` days, with 0 where nothing happened.
+        private static List<AdminDayCountModel> FillDays(Dictionary<DateOnly, int> counts, DateOnly today, int days) =>
+            Enumerable.Range(0, days)
+                .Select(i => today.AddDays(i - (days - 1)))
+                .Select(day => new AdminDayCountModel { Date = day, Count = counts.GetValueOrDefault(day) })
+                .ToList();
 
         // Every admin action is written down. Saved by the caller together with the change itself.
         private void AddAudit(Guid adminId, string action, string entityType, Guid entityId, Guid? workspaceId, object details, DateTime now)

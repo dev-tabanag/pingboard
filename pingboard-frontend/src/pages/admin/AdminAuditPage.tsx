@@ -1,35 +1,65 @@
 import { useState } from 'react'
 
 import AdminPager from '@/components/admin-pager'
+import { AdminCard, AdminTable, Badge, EmptyRow, ErrorText, Loading, PageTitle, Td, Th } from '@/components/admin/admin-ui'
 import { useAdminAuditQuery } from '@/hooks/use-admin'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatDateTime } from '@/lib/format'
 
 const PAGE = 50
 
+// {"Email":"a@b.com"} -> "Email: a@b.com"
+const describe = (details: string) => {
+  try {
+    const parsed = JSON.parse(details) as Record<string, unknown>
+    return Object.entries(parsed)
+      .filter(([, value]) => value !== null && value !== '')
+      .map(([key, value]) => `${key}: ${String(value)}`)
+      .join(' · ')
+  } catch {
+    return details
+  }
+}
+
 const AdminAuditPage = () => {
   const [offset, setOffset] = useState(0)
   const audit = useAdminAuditQuery(offset)
 
-  if (audit.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>
-  if (audit.isError) return <p role="alert" className="text-sm text-destructive">{getErrorMessage(audit.error)}</p>
-
   return (
     <>
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        {audit.data.items.map((entry) => (
-          <li key={entry.id} className="px-5 py-3 text-sm">
-            <p>
-              <span className="font-medium">{entry.action}</span> <span className="text-muted-foreground">by {entry.adminEmail ?? 'a deleted account'}</span>
-            </p>
-            <p className="mt-0.5 break-all text-xs text-muted-foreground">
-              {formatDateTime(entry.createdAt)} · {entry.entityType} {entry.entityId} · {entry.details}
-            </p>
-          </li>
-        ))}
-        {audit.data.items.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">Nothing has been done yet.</li>}
-      </ul>
-      <AdminPager offset={offset} pageSize={PAGE} total={audit.data.total} onChange={setOffset} />
+      <PageTitle title="Audit log" description="Every change an admin made, newest first." />
+
+      {audit.isPending && <Loading />}
+      {audit.isError && <ErrorText message={getErrorMessage(audit.error)} />}
+
+      {audit.data && (
+        <AdminCard>
+          <AdminTable label="Audit log">
+            <thead>
+              <tr>
+                <Th>When</Th>
+                <Th>Admin</Th>
+                <Th>Action</Th>
+                <Th>Details</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.data.items.map((entry) => (
+                <tr key={entry.id}>
+                  <Td className="whitespace-nowrap text-muted-foreground">{formatDateTime(entry.createdAt)}</Td>
+                  <Td>{entry.adminEmail ?? 'Deleted account'}</Td>
+                  <Td>
+                    <Badge>{entry.action}</Badge>
+                  </Td>
+                  <Td className="text-muted-foreground">{describe(entry.details)}</Td>
+                </tr>
+              ))}
+              {audit.data.items.length === 0 && <EmptyRow colSpan={4}>Nothing has been done yet.</EmptyRow>}
+            </tbody>
+          </AdminTable>
+        </AdminCard>
+      )}
+      {audit.data && <AdminPager offset={offset} pageSize={PAGE} total={audit.data.total} onChange={setOffset} />}
     </>
   )
 }

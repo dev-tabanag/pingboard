@@ -302,9 +302,10 @@ Run from repo root:
 - Health shows database reachability, last check, overdue monitors (next check more than 2 minutes late), pending and failed alerts, and whether SMTP and Stripe are configured.
 - Frontend: `/admin` (overview), `/admin/users|workspaces|plans|health|audit`, behind `AdminRoute`; a sidebar link appears for platform admins.
 
-## Admin hardening (built, step 16)
-- The admin area needs two things: a platform admin account **and** an admin token. `/api/admin/*` accepts only a JWT whose audience is `Jwt:AdminAudience` (default `PingBoardAdmin`), so a normal access token gets 403 there. The admin token lasts `Jwt:AdminTokenMinutes` (15), has no refresh token, and is issued only after an authenticator code.
-- `api/admin-auth` (normal token, platform admin only): `GET status`, `POST setup` (makes the secret, stored encrypted in `User.TotpSecret`), `POST enable {code}` (first code turns it on and returns an admin token), `POST token {code}` (returns an admin token). `TotpService` is RFC 6238 (SHA-1, 6 digits, 30 s, one step either side). A code can't be reused (`User.TotpLastStep`), and after 5 wrong codes the user is locked out for 15 minutes (in-memory per API instance).
-- The admin token is also valid on normal endpoints (same user); it is the reverse that is blocked.
-- To reset someone's two-factor: `UPDATE "Users" SET "TotpEnabled" = false, "TotpSecret" = NULL WHERE "Email" = '...';`
-- Frontend: `AdminRoute` shows the setup or code screen until an admin token exists (kept in `sessionStorage`, this tab only); a 401/403 from the admin API asks for a new code. The admin pages are lazy-loaded.
+## Admin console (built, step 17)
+- The admin area is its own shell in the web app (`components/admin/admin-shell.tsx`): own sidebar, no workspace switcher or customer pages, lazy-loaded so customers never download it. Routes `/admin`, `/admin/users|workspaces|incidents|plans|health|audit`, behind `AdminRoute` (super admins only).
+- `GET /api/admin/overview` now also returns `signupsByDay` / `incidentsByDay` (30 days, zero days filled), `checksByDay` (14 days, from `MonitorDailyStats`), `recentUsers`, `recentIncidents`, `suspendedUsers`, `activeUsersLast7Days` (people with a refresh token created in 7 days) and `incidentsLast24Hours`. `AdminUserModel.LastActiveAt` is the newest refresh token of the user.
+- `GET /api/admin/incidents?status=All|Ongoing|Resolved&limit&offset`: incidents of every workspace with monitor, workspace, error and times.
+
+## Admin two-factor (removed)
+- Step 16 added an authenticator-app second sign-in and an admin-only token audience. It was removed again: super admins just sign in normally. The `AddAdminTotp` migration stays in history and `RemoveAdminTotp` drops its columns.

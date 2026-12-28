@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   getAdminAuditLog,
   getAdminHealth,
+  getAdminIncidents,
   getAdminOverview,
   getAdminPlans,
   getAdminUsers,
@@ -29,6 +30,14 @@ export const useAdminPlansQuery = () => useQuery({ queryKey: ['admin', 'plans'],
 // Health is a live view, so it refreshes itself.
 export const useAdminHealthQuery = () =>
   useQuery({ queryKey: ['admin', 'health'], queryFn: getAdminHealth, refetchInterval: 15_000 })
+
+export const useAdminIncidentsQuery = (status: string, offset: number) =>
+  useQuery({
+    queryKey: ['admin', 'incidents', status, offset],
+    queryFn: () => getAdminIncidents(status, offset),
+    placeholderData: keepPreviousData,
+    refetchInterval: 15_000,
+  })
 
 export const useAdminAuditQuery = (offset: number) =>
   useQuery({ queryKey: ['admin', 'audit', offset], queryFn: () => getAdminAuditLog(offset), placeholderData: keepPreviousData })

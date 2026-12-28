@@ -1,6 +1,8 @@
 import { useState } from 'react'
 
 import AdminPager from '@/components/admin-pager'
+import { AdminCard, AdminTable, Badge, EmptyRow, ErrorText, Loading, PageTitle, Td, Th } from '@/components/admin/admin-ui'
+import NativeSelect from '@/components/native-select'
 import { Input } from '@/components/ui/input'
 import { useAdminPlansQuery, useAdminWorkspacesQuery, useSetWorkspacePlan } from '@/hooks/use-admin'
 import { getErrorMessage } from '@/lib/api-error'
@@ -23,6 +25,8 @@ const AdminWorkspacesPage = () => {
 
   return (
     <>
+      <PageTitle title="Workspaces" description={workspaces.data ? `${workspaces.data.total} workspaces.` : undefined} />
+
       <Input
         type="search"
         aria-label="Search workspaces"
@@ -32,51 +36,68 @@ const AdminWorkspacesPage = () => {
           setSearch(event.target.value)
           setOffset(0)
         }}
-        className="mb-4 h-11 max-w-md rounded-xl"
+        className="mb-4 h-10 max-w-sm rounded-xl"
       />
 
-      {setPlan.isError && <p role="alert" className="mb-3 text-sm text-destructive">{getErrorMessage(setPlan.error)}</p>}
-      {workspaces.isError && <p role="alert" className="text-sm text-destructive">{getErrorMessage(workspaces.error)}</p>}
-      {workspaces.isPending && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+      {setPlan.isError && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {getErrorMessage(setPlan.error)}
+        </p>
+      )}
+      {workspaces.isError && <ErrorText message={getErrorMessage(workspaces.error)} />}
+      {workspaces.isPending && <Loading />}
 
       {workspaces.data && (
-        <>
-          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-            {workspaces.data.items.map((workspace) => (
-              <li key={workspace.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-                <div className="min-w-0 flex-1 basis-56">
-                  <p className="truncate text-sm font-medium">{workspace.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {workspace.ownerEmail ?? 'no owner'} · {workspace.memberCount} members · {workspace.monitorCount} monitors · created{' '}
-                    {formatDate(workspace.createdAt)}
-                  </p>
-                </div>
-                {workspace.hasSubscription ? (
-                  <span className="text-sm text-muted-foreground">
-                    {workspace.planName} · Stripe ({workspace.subscriptionStatus})
-                  </span>
-                ) : (
-                  <select
-                    aria-label={`Plan of ${workspace.name}`}
-                    value={workspace.planId}
-                    disabled={!plans.data || setPlan.isPending}
-                    onChange={(event) => handleChange(workspace.id, event.target.value, workspace.planName)}
-                    className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
-                  >
-                    {plans.data?.map((plan) => (
-                      <option key={plan.id} value={plan.id}>
-                        {plan.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </li>
-            ))}
-            {workspaces.data.items.length === 0 && <li className="px-5 py-4 text-sm text-muted-foreground">No workspaces found.</li>}
-          </ul>
-          <AdminPager offset={offset} pageSize={PAGE_SIZE} total={workspaces.data.total} onChange={setOffset} />
-        </>
+        <AdminCard>
+          <AdminTable label="Workspaces">
+            <thead>
+              <tr>
+                <Th>Workspace</Th>
+                <Th>Owner</Th>
+                <Th>Plan</Th>
+                <Th>Members</Th>
+                <Th>Monitors</Th>
+                <Th>Created</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {workspaces.data.items.map((workspace) => (
+                <tr key={workspace.id}>
+                  <Td className="font-medium">{workspace.name}</Td>
+                  <Td className="text-muted-foreground">{workspace.ownerEmail ?? 'No owner'}</Td>
+                  <Td>
+                    {workspace.hasSubscription ? (
+                      <div className="flex items-center gap-2">
+                        <span>{workspace.planName}</span>
+                        <Badge tone={workspace.subscriptionStatus === 'Active' ? 'good' : 'warn'}>Stripe · {workspace.subscriptionStatus}</Badge>
+                      </div>
+                    ) : (
+                      <NativeSelect
+                        aria-label={`Plan of ${workspace.name}`}
+                        value={workspace.planId}
+                        disabled={!plans.data || setPlan.isPending}
+                        onChange={(event) => handleChange(workspace.id, event.target.value, workspace.planName)}
+                        className="h-9 w-32 text-sm"
+                      >
+                        {plans.data?.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    )}
+                  </Td>
+                  <Td className="tabular-nums">{workspace.memberCount}</Td>
+                  <Td className="tabular-nums">{workspace.monitorCount}</Td>
+                  <Td className="whitespace-nowrap text-muted-foreground">{formatDate(workspace.createdAt)}</Td>
+                </tr>
+              ))}
+              {workspaces.data.items.length === 0 && <EmptyRow colSpan={6}>No workspaces found.</EmptyRow>}
+            </tbody>
+          </AdminTable>
+        </AdminCard>
       )}
+      {workspaces.data && <AdminPager offset={offset} pageSize={PAGE_SIZE} total={workspaces.data.total} onChange={setOffset} />}
     </>
   )
 }

@@ -23,14 +23,6 @@ namespace API.Settings
         [Range(1, 1440)]
         public int AccessTokenMinutes { get; set; } = 60;
 
-        // Token for the admin area. A different audience, so a normal access token is never accepted there.
-        [Required]
-        public string AdminAudience { get; set; } = "PingBoardAdmin";
-
-        // Short on purpose: an admin enters a fresh authenticator code when it runs out.
-        [Range(1, 120)]
-        public int AdminTokenMinutes { get; set; } = 15;
-
         [Range(1, 365)]
         public int RefreshTokenDays { get; set; } = 7;
     }

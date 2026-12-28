@@ -25,16 +25,10 @@ namespace API.Services
             _signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.SecretKey));
         }
 
-        public (string Token, DateTime ExpiresAt) CreateAccessToken(User user) =>
-            Create(user, _settings.Audience, _settings.AccessTokenMinutes);
-
-        public (string Token, DateTime ExpiresAt) CreateAdminAccessToken(User user) =>
-            Create(user, _settings.AdminAudience, _settings.AdminTokenMinutes);
-
-        private (string Token, DateTime ExpiresAt) Create(User user, string audience, int minutes)
+        public (string Token, DateTime ExpiresAt) CreateAccessToken(User user)
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            var expiresAt = now.AddMinutes(minutes);
+            var expiresAt = now.AddMinutes(_settings.AccessTokenMinutes);
 
             var descriptor = new SecurityTokenDescriptor
             {
@@ -46,7 +40,7 @@ namespace API.Services
                     new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
                 }),
                 Issuer = _settings.Issuer,
-                Audience = audience,
+                Audience = _settings.Audience,
                 IssuedAt = now,
                 NotBefore = now,
                 Expires = expiresAt,

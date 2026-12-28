@@ -74,6 +74,21 @@ namespace API.Controllers
         public async Task<ActionResult<List<AdminPlanModel>>> Plans(CancellationToken cancellationToken) =>
             await _adminService.GetPlansAsync(cancellationToken);
 
+        /// <summary>Incidents of every workspace, newest first. `status` is All, Ongoing or Resolved.</summary>
+        [HttpGet("incidents")]
+        [ProducesResponseType(typeof(AdminPageModel<AdminIncidentModel>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<AdminPageModel<AdminIncidentModel>>> Incidents(string? status, int limit = 25, int offset = 0, CancellationToken cancellationToken = default)
+        {
+            var result = await _adminService.GetIncidentsAsync(status, Clamp(limit), Math.Max(0, offset), cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
         /// <summary>The audit log, newest first.</summary>
         [HttpGet("audit-log")]
         public async Task<ActionResult<AdminPageModel<AdminAuditEntryModel>>> AuditLog(int limit = 50, int offset = 0, CancellationToken cancellationToken = default) =>

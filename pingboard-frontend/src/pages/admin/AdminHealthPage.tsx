@@ -1,34 +1,54 @@
+import { AdminCard, ErrorText, Loading, PageTitle } from '@/components/admin/admin-ui'
 import { useAdminHealthQuery } from '@/hooks/use-admin'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatTimeAgo } from '@/lib/format'
 
-const Row = ({ label, value, ok }: { label: string; value: string; ok?: boolean }) => (
-  <li className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
-    <span>{label}</span>
-    <span className={ok === undefined ? '' : ok ? 'text-up' : 'text-down'}>{value}</span>
-  </li>
+type Check = { label: string; value: string; ok?: boolean; hint?: string }
+
+const Dot = ({ ok }: { ok?: boolean }) => (
+  <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${ok === undefined ? 'bg-unknown' : ok ? 'bg-up' : 'bg-down'}`} />
 )
 
 const AdminHealthPage = () => {
   const health = useAdminHealthQuery()
 
-  if (health.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>
-  if (health.isError) return <p role="alert" className="text-sm text-destructive">{getErrorMessage(health.error)}</p>
+  if (health.isPending) return <Loading />
+  if (health.isError) return <ErrorText message={getErrorMessage(health.error)} />
 
   const data = health.data
+  const checks: Check[] = [
+    { label: 'Database', value: data.databaseOk ? 'Connected' : 'Unreachable', ok: data.databaseOk },
+    {
+      label: 'Monitor worker',
+      value: data.overdueMonitors === 0 ? 'On schedule' : `${data.overdueMonitors} overdue`,
+      ok: data.overdueMonitors === 0,
+      hint: `Last check ${data.lastCheckAt ? formatTimeAgo(data.lastCheckAt) : 'never'} · ${data.monitorsCheckedLastHour} of ${data.activeMonitors} active monitors checked in the last hour`,
+    },
+    { label: 'Alerts waiting', value: String(data.pendingAlerts), ok: data.pendingAlerts < 50, hint: 'Alerts queued or waiting to retry' },
+    { label: 'Failed alerts (24 h)', value: String(data.failedAlertsLast24Hours), ok: data.failedAlertsLast24Hours === 0, hint: 'Gave up after the retries' },
+    { label: 'Ongoing incidents', value: String(data.ongoingIncidents), hint: 'Across all workspaces' },
+    { label: 'Email (SMTP)', value: data.emailConfigured ? 'Configured' : 'Not configured', ok: data.emailConfigured, hint: 'Invitations and email alerts' },
+    { label: 'Billing (Stripe)', value: data.billingConfigured ? 'Configured' : 'Not configured', ok: data.billingConfigured, hint: 'Checkout and the billing portal' },
+  ]
+
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-      <Row label="Database" value={data.databaseOk ? 'Connected' : 'Unreachable'} ok={data.databaseOk} />
-      <Row label="Last check" value={data.lastCheckAt ? formatTimeAgo(data.lastCheckAt) : 'None yet'} ok={data.activeMonitors === 0 || (data.lastCheckAt !== null && data.overdueMonitors === 0)} />
-      <Row label="Active monitors" value={String(data.activeMonitors)} />
-      <Row label="Checked in the last hour" value={String(data.monitorsCheckedLastHour)} />
-      <Row label="Overdue monitors" value={String(data.overdueMonitors)} ok={data.overdueMonitors === 0} />
-      <Row label="Alerts waiting to be sent" value={String(data.pendingAlerts)} />
-      <Row label="Failed alerts (24 h)" value={String(data.failedAlertsLast24Hours)} ok={data.failedAlertsLast24Hours === 0} />
-      <Row label="Ongoing incidents" value={String(data.ongoingIncidents)} />
-      <Row label="Email (SMTP)" value={data.emailConfigured ? 'Configured' : 'Not configured'} ok={data.emailConfigured} />
-      <Row label="Billing (Stripe)" value={data.billingConfigured ? 'Configured' : 'Not configured'} ok={data.billingConfigured} />
-    </ul>
+    <>
+      <PageTitle title="System health" description="Refreshes every 15 seconds." />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {checks.map((check) => (
+          <AdminCard key={check.label}>
+            <div className="px-5 py-4">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Dot ok={check.ok} />
+                {check.label}
+              </div>
+              <p className="mt-2 text-xl font-semibold tracking-tight">{check.value}</p>
+              {check.hint && <p className="mt-1 text-xs text-muted-foreground">{check.hint}</p>}
+            </div>
+          </AdminCard>
+        ))}
+      </div>
+    </>
   )
 }
 

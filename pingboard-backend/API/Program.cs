@@ -115,7 +115,7 @@ builder.Services
             ValidateIssuer = true,
             ValidIssuer = jwtSettings.Issuer,
             ValidateAudience = true,
-            ValidAudiences = [jwtSettings.Audience, jwtSettings.AdminAudience],
+            ValidAudience = jwtSettings.Audience,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
             ValidateLifetime = true,
@@ -144,8 +144,6 @@ builder.Services.AddAuthorization(options =>
         .AddRequirements(new PlatformAdminRequirement())));
 builder.Services.AddScoped<IAuthorizationHandler, PlatformAdminHandler>();
 builder.Services.AddScoped<IAdminService, AdminService>();
-builder.Services.AddSingleton<ITotpService, TotpService>();
-builder.Services.AddScoped<IAdminAuthService, AdminAuthService>();
 
 // Unexpected errors (bugs, database down, ...) become a 500 ProblemDetails response.
 // Expected failures (wrong password, not found, ...) are returned by services as a ServiceResult instead.

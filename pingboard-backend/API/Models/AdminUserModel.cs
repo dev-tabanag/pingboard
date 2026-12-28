@@ -16,6 +16,9 @@ namespace API.Models
 
         public int WorkspaceCount { get; set; }
 
+        // The last time the person signed in or their session was refreshed. Null if never.
+        public DateTime? LastActiveAt { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }
