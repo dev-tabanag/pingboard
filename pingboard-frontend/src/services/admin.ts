@@ -1,3 +1,4 @@
+import type { TableQuery } from '@/hooks/use-table-state'
 import api from '@/services/api'
 import type {
   AdminAuditEntry,
@@ -10,22 +11,30 @@ import type {
   AdminWorkspace,
 } from '@/types/admin'
 
-export const PAGE_SIZE = 25
+// The query-string of a table request. Empty values are left out.
+const listParams = (query: TableQuery) => ({
+  search: query.search || undefined,
+  sort: query.sort || undefined,
+  dir: query.sort ? query.dir : undefined,
+  filter: query.filter || undefined,
+  limit: query.limit,
+  offset: query.offset,
+})
 
 export async function getAdminOverview() {
   return (await api.get<AdminOverview>('/api/admin/overview')).data
 }
 
-export async function getAdminUsers(search: string, offset: number) {
-  return (await api.get<AdminPage<AdminUser>>('/api/admin/users', { params: { search, limit: PAGE_SIZE, offset } })).data
+export async function getAdminUsers(query: TableQuery) {
+  return (await api.get<AdminPage<AdminUser>>('/api/admin/users', { params: listParams(query) })).data
 }
 
 export async function setUserSuspended(userId: string, suspended: boolean) {
   return (await api.post<AdminUser>(`/api/admin/users/${userId}/${suspended ? 'suspend' : 'unsuspend'}`)).data
 }
 
-export async function getAdminWorkspaces(search: string, offset: number) {
-  return (await api.get<AdminPage<AdminWorkspace>>('/api/admin/workspaces', { params: { search, limit: PAGE_SIZE, offset } })).data
+export async function getAdminWorkspaces(query: TableQuery) {
+  return (await api.get<AdminPage<AdminWorkspace>>('/api/admin/workspaces', { params: listParams(query) })).data
 }
 
 export async function setWorkspacePlan(workspaceId: string, planId: string, reason: string) {
@@ -40,10 +49,10 @@ export async function getAdminHealth() {
   return (await api.get<AdminHealth>('/api/admin/health')).data
 }
 
-export async function getAdminIncidents(status: string, offset: number) {
-  return (await api.get<AdminPage<AdminIncident>>('/api/admin/incidents', { params: { status, limit: PAGE_SIZE, offset } })).data
+export async function getAdminIncidents(query: TableQuery) {
+  return (await api.get<AdminPage<AdminIncident>>('/api/admin/incidents', { params: listParams(query) })).data
 }
 
-export async function getAdminAuditLog(offset: number) {
-  return (await api.get<AdminPage<AdminAuditEntry>>('/api/admin/audit-log', { params: { limit: 50, offset } })).data
+export async function getAdminAuditLog(query: TableQuery) {
+  return (await api.get<AdminPage<AdminAuditEntry>>('/api/admin/audit-log', { params: listParams(query) })).data
 }

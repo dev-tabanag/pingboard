@@ -89,6 +89,24 @@ npm install
 npm run dev
 ```
 
+### Billing with Stripe
+
+Paid plans (Pro and Business) are bought through Stripe Checkout. Billing stays switched off, and the Billing page says so, until the API has Stripe keys. In Stripe's **test mode**:
+
+1. Create two recurring monthly prices (Pro and Business) and copy their ids (`price_...`).
+2. Run `stripe listen --forward-to http://localhost:5052/api/webhooks/stripe` (Stripe CLI). It prints a signing secret (`whsec_...`).
+3. Give the API the keys with user-secrets (never put them in a file in the repo):
+
+```bash
+cd pingboard-backend/API
+dotnet user-secrets set "Stripe:SecretKey" "sk_test_..."
+dotnet user-secrets set "Stripe:WebhookSecret" "whsec_..."
+dotnet user-secrets set "Stripe:ProPriceId" "price_..."
+dotnet user-secrets set "Stripe:BusinessPriceId" "price_..."
+```
+
+With Docker, set them as `Stripe__SecretKey`, `Stripe__WebhookSecret`, `Stripe__ProPriceId` and `Stripe__BusinessPriceId` environment variables on the `api` service instead. Restart the API, and the Upgrade buttons on the Billing page turn on. Use the test card `4242 4242 4242 4242`.
+
 ### Receiving real GitHub webhooks locally
 
 GitHub can't reach `localhost`, so give the API a public address with a tunnel, for example `cloudflared tunnel --url http://localhost:5052`. Run the API with the `http` profile (the `https` one redirects the tunnel's requests, which GitHub doesn't follow), set `"GitHub": { "PublicApiUrl": "https://<your-tunnel>" }` in `appsettings.Development.json`, restart, and copy the webhook address and secret from the Deploys page into the repository's webhook settings.
