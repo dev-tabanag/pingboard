@@ -12,7 +12,7 @@ namespace API.Utilities
         public static async Task QueueDownAlertsAsync(this ApplicationDbContext context, Guid workspaceId, Guid incidentId, DateTime now, CancellationToken cancellationToken = default)
         {
             var channelIds = await context.AlertChannels
-                .Where(c => c.WorkspaceId == workspaceId && c.IsActive && c.Type == AlertChannelType.Email)
+                .Where(c => c.WorkspaceId == workspaceId && c.IsActive)
                 .Select(c => c.Id)
                 .ToListAsync(cancellationToken);
 

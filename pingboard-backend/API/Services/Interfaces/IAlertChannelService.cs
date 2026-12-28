@@ -12,6 +12,9 @@ namespace API.Services.Interfaces
 
         Task<ServiceResult<AlertChannelResponseModel>> SetActiveAsync(Guid userId, Guid workspaceId, Guid channelId, bool isActive, CancellationToken cancellationToken = default);
 
+        // Sends a test message to a webhook or Discord channel.
+        Task<ServiceResult> TestAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default);
+
         Task<ServiceResult> DeleteAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default);
     }
 }

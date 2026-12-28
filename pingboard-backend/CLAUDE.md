@@ -276,3 +276,11 @@ Run from repo root:
 - Keep responses direct and to the point.
 - Explain briefly when introducing a new concept, since I'm learning.
 - Work one build-order step at a time; build and confirm it compiles before moving on.
+
+## Discord and webhook alerts (built, step 13)
+- `AlertChannel.Type` is `Email`, `Webhook` or `Discord`; `Target` is the address or URL. The same `AlertLog` queue, retries and `AlertWorker` deliver all three; `AlertDeliveryService` picks the sender by type.
+- `POST /api/workspaces/{id}/alert-channels` takes `{ type, target }` (type defaults to Email). Discord URLs must be `https://discord.com|discordapp.com/api/webhooks/...`; webhook URLs must be https (http in Development) and pass `MonitorInputValidator.ValidateUrl` (no internal addresses outside Development). Max 10 channels per workspace.
+- Responses never return the URL (it holds a secret): `target` is `host/…` for Webhook and Discord.
+- `POST .../alert-channels/{channelId}/test` sends a test message (Webhook/Discord only).
+- `AlertWebhookSenderService` posts the JSON with the same DNS-rebinding guard as the monitor checker (resolve, refuse internal IPs, connect to that IP), no redirects, 10 s timeout. Discord messages disable mentions. Webhook JSON: `event` (`monitor.down` / `monitor.recovered`), `workspace`, `monitor {name,url}`, `error`, `startedAt`, `resolvedAt`, `incidentUrl`, `likelyCause`. Query strings of monitor URLs are removed.
+- No migration was needed.

@@ -79,6 +79,7 @@ builder.Services.AddHostedService<MonitorWorker>();
 builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
 builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
+builder.Services.AddSingleton<IAlertWebhookSenderService, AlertWebhookSenderService>();
 builder.Services.AddHostedService<AlertWorker>();
 builder.Services.AddSingleton<ISecretProtectorService, SecretProtectorService>();
 builder.Services.AddScoped<IGitHubRepositoryService, GitHubRepositoryService>();

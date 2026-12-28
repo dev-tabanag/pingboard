@@ -1,6 +1,7 @@
 using API.EmailTemplates;
 using API.Services.Interfaces;
 using API.Settings;
+using API.Utilities;
 using DataAccess;
 using DataAccess.Entities;
 using DataAccess.Enums;
@@ -16,6 +17,8 @@ namespace API.Services
 
         private readonly ApplicationDbContext _context;
         private readonly IEmailSenderService _emailSender;
+        private readonly IAlertWebhookSenderService _webhookSender;
+        private readonly IHostEnvironment _environment;
         private readonly TimeProvider _timeProvider;
         private readonly AlertWorkerSettings _settings;
         private readonly FrontendSettings _frontendSettings;
@@ -23,12 +26,16 @@ namespace API.Services
         public AlertDeliveryService(
             ApplicationDbContext context,
             IEmailSenderService emailSender,
+            IAlertWebhookSenderService webhookSender,
+            IHostEnvironment environment,
             TimeProvider timeProvider,
             IOptions<AlertWorkerSettings> settings,
             IOptions<FrontendSettings> frontendSettings)
         {
             _context = context;
             _emailSender = emailSender;
+            _webhookSender = webhookSender;
+            _environment = environment;
             _timeProvider = timeProvider;
             _settings = settings.Value;
             _frontendSettings = frontendSettings.Value;
@@ -48,6 +55,7 @@ namespace API.Services
                 .Select(l => new
                 {
                     l.AlertChannel!.IsActive,
+                    ChannelType = l.AlertChannel.Type,
                     l.AlertChannel.Target,
                     l.AlertChannel.WorkspaceId,
                     WorkspaceName = l.AlertChannel.Workspace!.Name,
@@ -71,25 +79,56 @@ namespace API.Services
 
             if (!details.IsActive)
             {
-                await RecordAsync(alert, success: false, "Not sent: the address was turned off.", retry: false);
+                await RecordAsync(alert, success: false, "Not sent: the channel was turned off.", retry: false);
                 return true;
+            }
+
+            var incidentUrl = $"{_frontendSettings.BaseUrl.TrimEnd('/')}/incidents/{alert.IncidentId}?workspace={details.WorkspaceId}";
+            var likelyCause = details.DeploySha is null
+                ? null
+                : $"{details.DeploySha[..7]} \"{details.DeployMessage}\" by {details.DeployAuthor}";
+            var error = details.ErrorMessage ?? details.ErrorType.ToString();
+
+            if (details.ChannelType != AlertChannelType.Email)
+            {
+                return await SendToWebhookAsync(alert, details.ChannelType, details.Target!, new AlertPayload(
+                    alert.Event, details.WorkspaceName!, details.MonitorName!, details.MonitorUrl!, error,
+                    details.StartedAt, alert.Event == AlertEvent.Recovered ? details.ResolvedAt : null,
+                    incidentUrl, likelyCause), cancellationToken);
             }
 
             var message = MonitorAlertEmailTemplate.Create(details.Target!, new MonitorAlert(
                 details.WorkspaceName!,
                 details.MonitorName!,
                 details.MonitorUrl!,
-                details.ErrorMessage ?? details.ErrorType.ToString(),
+                error,
                 details.StartedAt,
                 alert.Event == AlertEvent.Recovered ? details.ResolvedAt : null,
-                $"{_frontendSettings.BaseUrl.TrimEnd('/')}/incidents/{alert.IncidentId}?workspace={details.WorkspaceId}",
-                details.DeploySha is null
-                    ? null
-                    : $"{details.DeploySha[..7]} \"{details.DeployMessage}\" by {details.DeployAuthor}"));
+                incidentUrl,
+                likelyCause));
 
             var sent = await _emailSender.SendAsync(message, cancellationToken);
 
             await RecordAsync(alert, sent, sent ? null : "The email could not be sent. See the API log.", retry: !sent);
+            return true;
+        }
+
+        private async Task<bool> SendToWebhookAsync(AlertLog alert, AlertChannelType type, string target, AlertPayload payload, CancellationToken cancellationToken)
+        {
+            // The address was checked when it was added, and again here in case the rules changed since.
+            if (MonitorInputValidator.ValidateUrl(target, _environment.IsDevelopment(), out var url) is not null)
+            {
+                await RecordAsync(alert, success: false, "Not sent: the address is not allowed.", retry: false);
+                return true;
+            }
+
+            var json = type == AlertChannelType.Discord
+                ? AlertPayloadBuilder.BuildDiscordJson(payload)
+                : AlertPayloadBuilder.BuildWebhookJson(payload);
+
+            var failure = await _webhookSender.PostJsonAsync(url!, json, cancellationToken);
+
+            await RecordAsync(alert, failure is null, failure, retry: failure is not null);
             return true;
         }
 

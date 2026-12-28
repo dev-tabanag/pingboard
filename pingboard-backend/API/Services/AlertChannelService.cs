@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using API.Models;
 using API.Services.Interfaces;
 using API.Utilities;
@@ -14,15 +15,19 @@ namespace API.Services
         private const int MaxChannelsPerWorkspace = 10;
 
         private static readonly ServiceError ChannelNotFound = ServiceError.NotFound("Alert address not found.");
-        private static readonly ServiceError AlreadyListed = ServiceError.Conflict("This address is already on the alert list.");
+        private static readonly ServiceError AlreadyListed = ServiceError.Conflict("This channel is already on the alert list.");
 
         private readonly ApplicationDbContext _context;
         private readonly IWorkspaceAccessService _accessService;
+        private readonly IAlertWebhookSenderService _webhookSender;
+        private readonly IHostEnvironment _environment;
 
-        public AlertChannelService(ApplicationDbContext context, IWorkspaceAccessService accessService)
+        public AlertChannelService(ApplicationDbContext context, IWorkspaceAccessService accessService, IAlertWebhookSenderService webhookSender, IHostEnvironment environment)
         {
             _context = context;
             _accessService = accessService;
+            _webhookSender = webhookSender;
+            _environment = environment;
         }
 
         public async Task<ServiceResult<List<AlertChannelResponseModel>>> GetAllAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
@@ -35,8 +40,8 @@ namespace API.Services
 
             var channels = await _context.AlertChannels
                 .AsNoTracking()
-                .Where(c => c.WorkspaceId == workspaceId && c.Type == AlertChannelType.Email)
-                .OrderBy(c => c.Target)
+                .Where(c => c.WorkspaceId == workspaceId)
+                .OrderBy(c => c.Type).ThenBy(c => c.Target)
                 .Select(c => new
                 {
                     Channel = c,
@@ -56,13 +61,25 @@ namespace API.Services
                 return ServiceResult<AlertChannelResponseModel>.Fail(access.Error!);
             }
 
-            var email = EmailNormalizer.Normalize(request.Email);
+            var type = AlertChannelType.Email;
+            if (!string.IsNullOrWhiteSpace(request.Type) && !Enum.TryParse(request.Type, ignoreCase: true, out type))
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(ServiceError.BadRequest("The type must be Email, Webhook or Discord."));
+            }
+
+            var targetResult = NormalizeTarget(type, request.Target);
+            if (!targetResult.IsSuccess)
+            {
+                return ServiceResult<AlertChannelResponseModel>.Fail(targetResult.Error!);
+            }
+            var target = targetResult.Value!;
+
             var existing = await _context.AlertChannels
-                .Where(c => c.WorkspaceId == workspaceId && c.Type == AlertChannelType.Email)
-                .Select(c => c.Target)
+                .Where(c => c.WorkspaceId == workspaceId)
+                .Select(c => new { c.Type, c.Target })
                 .ToListAsync(cancellationToken);
 
-            if (existing.Contains(email))
+            if (existing.Any(c => c.Type == type && c.Target == target))
             {
                 return ServiceResult<AlertChannelResponseModel>.Fail(AlreadyListed);
             }
@@ -70,15 +87,15 @@ namespace API.Services
             if (existing.Count >= MaxChannelsPerWorkspace)
             {
                 return ServiceResult<AlertChannelResponseModel>.Fail(ServiceError.Conflict(
-                    $"A workspace can have up to {MaxChannelsPerWorkspace} alert addresses. Remove one first."));
+                    $"A workspace can have up to {MaxChannelsPerWorkspace} alert channels. Remove one first."));
             }
 
             var channel = new AlertChannel
             {
                 Id = Guid.NewGuid(),
                 WorkspaceId = workspaceId,
-                Type = AlertChannelType.Email,
-                Target = email,
+                Type = type,
+                Target = target,
                 IsActive = true
             };
             _context.AlertChannels.Add(channel);
@@ -146,16 +163,96 @@ namespace API.Services
         private Task<AlertChannel?> FindAsync(Guid workspaceId, Guid channelId, CancellationToken cancellationToken) =>
             _context.AlertChannels.FirstOrDefaultAsync(c => c.Id == channelId && c.WorkspaceId == workspaceId, cancellationToken);
 
+        // Test sends a message so the person can see it arrive. Email is not tested this way.
+        public async Task<ServiceResult> TestAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Admin, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult.Fail(access.Error!);
+            }
+
+            var channel = await FindAsync(workspaceId, channelId, cancellationToken);
+            if (channel is null)
+            {
+                return ServiceResult.Fail(ChannelNotFound);
+            }
+
+            if (channel.Type == AlertChannelType.Email)
+            {
+                return ServiceResult.Fail(ServiceError.BadRequest("Only webhook and Discord channels can be tested."));
+            }
+
+            if (MonitorInputValidator.ValidateUrl(channel.Target!, _environment.IsDevelopment(), out var url) is not null)
+            {
+                return ServiceResult.Fail(ServiceError.BadRequest("That address is not allowed."));
+            }
+
+            var workspaceName = await _context.Workspaces
+                .Where(w => w.Id == workspaceId)
+                .Select(w => w.Name ?? "")
+                .FirstAsync(cancellationToken);
+
+            var json = channel.Type == AlertChannelType.Discord
+                ? AlertPayloadBuilder.BuildTestDiscordJson(workspaceName)
+                : AlertPayloadBuilder.BuildTestWebhookJson(workspaceName);
+
+            var failure = await _webhookSender.PostJsonAsync(url!, json, cancellationToken);
+            return failure is null
+                ? ServiceResult.Ok()
+                : ServiceResult.Fail(ServiceError.BadRequest($"The test failed: {failure}"));
+        }
+
+        private ServiceResult<string> NormalizeTarget(AlertChannelType type, string raw)
+        {
+            var target = raw.Trim();
+
+            if (type == AlertChannelType.Email)
+            {
+                return new EmailAddressAttribute().IsValid(target) && target.Length <= 320
+                    ? ServiceResult<string>.Ok(EmailNormalizer.Normalize(target))
+                    : ServiceResult<string>.Fail(ServiceError.BadRequest("Enter a valid email address."));
+            }
+
+            var error = MonitorInputValidator.ValidateUrl(target, _environment.IsDevelopment(), out var uri);
+            if (error is not null)
+            {
+                return ServiceResult<string>.Fail(ServiceError.BadRequest(error));
+            }
+
+            if (type == AlertChannelType.Discord)
+            {
+                var host = uri!.Host.ToLowerInvariant();
+                var isDiscordHost = host is "discord.com" or "discordapp.com" || host.EndsWith(".discord.com") || host.EndsWith(".discordapp.com");
+                if (uri.Scheme != Uri.UriSchemeHttps || !isDiscordHost || !uri.AbsolutePath.StartsWith("/api/webhooks/", StringComparison.Ordinal))
+                {
+                    return ServiceResult<string>.Fail(ServiceError.BadRequest(
+                        "Enter a Discord webhook URL, like https://discord.com/api/webhooks/..."));
+                }
+            }
+            else if (uri!.Scheme != Uri.UriSchemeHttps && !_environment.IsDevelopment())
+            {
+                return ServiceResult<string>.Fail(ServiceError.BadRequest("A webhook URL must start with https://."));
+            }
+
+            return ServiceResult<string>.Ok(uri.ToString());
+        }
+
         private static AlertChannelResponseModel ToResponse(AlertChannel channel, AlertLog? lastAlert)
         {
             return new AlertChannelResponseModel
             {
                 Id = channel.Id,
-                Email = channel.Target!,
+                Type = channel.Type.ToString(),
+                Target = channel.Type == AlertChannelType.Email ? channel.Target! : Masked(channel.Target!),
                 IsActive = channel.IsActive,
                 LastAlertAt = lastAlert?.SentAt,
                 LastAlertSucceeded = lastAlert?.Success
             };
         }
+
+        // The path of a Discord or webhook URL is a secret, so only the host is ever returned.
+        private static string Masked(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) ? $"{uri.Host}/…" : "…";
     }
 }

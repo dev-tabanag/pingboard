@@ -19,7 +19,7 @@ namespace API.Controllers
             _alertChannelService = alertChannelService;
         }
 
-        /// <summary>Lists the alert addresses.</summary>
+        /// <summary>Lists the alert channels (email, webhook, Discord).</summary>
         [HttpGet]
         [ProducesResponseType(typeof(List<AlertChannelResponseModel>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -36,7 +36,7 @@ namespace API.Controllers
             return result.Value!;
         }
 
-        /// <summary>Adds an email address to the alert list.</summary>
+        /// <summary>Adds an email address, webhook or Discord channel to the alert list.</summary>
         [HttpPost]
         [ProducesResponseType(typeof(AlertChannelResponseModel), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -71,6 +71,24 @@ namespace API.Controllers
             }
 
             return result.Value!;
+        }
+
+        /// <summary>Sends a test message to a webhook or Discord channel.</summary>
+        [HttpPost("{channelId:guid}/test")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Test(Guid workspaceId, Guid channelId, CancellationToken cancellationToken)
+        {
+            var result = await _alertChannelService.TestAsync(User.GetUserId(), workspaceId, channelId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return NoContent();
         }
 
         /// <summary>Removes an address from the alert list.</summary>

@@ -46,7 +46,8 @@ pingboard/
 | Live updates (SignalR): dashboard, monitors and incidents change without a reload | Done, connected to the API |
 | Email alerts when a monitor goes down and recovers, with a manageable alert list | Done, connected to the API |
 | GitHub deploys: signed webhooks, deploy list, and incidents linked to the deploy that went out just before | Done, connected to the API |
-| Billing, Discord/webhook alerts                             | Planned                                 |
+| Discord and webhook alerts (SSRF-guarded, with a Test button) | Done, connected to the API            |
+| Billing (Stripe), platform admin                            | Planned                                 |
 
 ## Quick start
 
