@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createAlertChannel, deleteAlertChannel, getAlertChannels, setAlertChannelActive } from '@/services/alerts'
+import type { AlertChannelType } from '@/types/alert'
+import { createAlertChannel, deleteAlertChannel, getAlertChannels, setAlertChannelActive, testAlertChannel } from '@/services/alerts'
 
 // Query hooks for one workspace's alert list. The key starts with 'alerts' and the workspace id.
 
@@ -27,7 +28,9 @@ function useAlertMutation<TVariables>(workspaceId: string, mutationFn: (variable
 }
 
 export function useCreateAlertChannel(workspaceId: string) {
-  return useAlertMutation(workspaceId, (email: string) => createAlertChannel(workspaceId, email))
+  return useAlertMutation(workspaceId, ({ type, target }: { type: AlertChannelType; target: string }) =>
+    createAlertChannel(workspaceId, type, target),
+  )
 }
 
 export function useSetAlertChannelActive(workspaceId: string) {
@@ -38,4 +41,8 @@ export function useSetAlertChannelActive(workspaceId: string) {
 
 export function useDeleteAlertChannel(workspaceId: string) {
   return useAlertMutation(workspaceId, (channelId: string) => deleteAlertChannel(workspaceId, channelId))
+}
+
+export function useTestAlertChannel(workspaceId: string) {
+  return useMutation({ mutationFn: (channelId: string) => testAlertChannel(workspaceId, channelId) })
 }

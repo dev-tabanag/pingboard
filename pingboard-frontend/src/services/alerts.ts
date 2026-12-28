@@ -1,5 +1,5 @@
 import api from '@/services/api'
-import type { AlertChannel } from '@/types/alert'
+import type { AlertChannel, AlertChannelType } from '@/types/alert'
 
 const url = (workspaceId: string) => `/api/workspaces/${workspaceId}/alert-channels`
 
@@ -8,8 +8,8 @@ export async function getAlertChannels(workspaceId: string) {
   return data
 }
 
-export async function createAlertChannel(workspaceId: string, email: string) {
-  const { data } = await api.post<AlertChannel>(url(workspaceId), { email })
+export async function createAlertChannel(workspaceId: string, type: AlertChannelType, target: string) {
+  const { data } = await api.post<AlertChannel>(url(workspaceId), { type, target })
   return data
 }
 
@@ -20,4 +20,8 @@ export async function setAlertChannelActive(workspaceId: string, channelId: stri
 
 export async function deleteAlertChannel(workspaceId: string, channelId: string) {
   await api.delete(`${url(workspaceId)}/${channelId}`)
+}
+
+export async function testAlertChannel(workspaceId: string, channelId: string) {
+  await api.post(`${url(workspaceId)}/${channelId}/test`)
 }

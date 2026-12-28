@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Mail, TriangleAlert } from 'lucide-react'
+import { Mail, MessageSquare, TriangleAlert, Webhook } from 'lucide-react'
 
 import ConfirmDialog from '@/components/confirm-dialog'
 import PageHeader from '@/components/page-header'
@@ -7,16 +7,32 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { useAlertChannelsQuery, useCreateAlertChannel, useDeleteAlertChannel, useSetAlertChannelActive } from '@/hooks/use-alerts'
+import { useAlertChannelsQuery, useCreateAlertChannel, useDeleteAlertChannel, useSetAlertChannelActive, useTestAlertChannel } from '@/hooks/use-alerts'
 import { useConfirmTarget } from '@/hooks/use-confirm-target'
 import { useMembersQuery } from '@/hooks/use-team'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatTimeAgo } from '@/lib/format'
-import type { AlertChannel } from '@/types/alert'
+import type { AlertChannel, AlertChannelType } from '@/types/alert'
 
 // Same limit as the backend CreateAlertChannelRequestModel.
-const EMAIL_MAX_LENGTH = 320
+const TARGET_MAX_LENGTH = 2048
+
+const TYPES: Record<AlertChannelType, { label: string; placeholder: string; hint: string; icon: typeof Mail }> = {
+  Email: { label: 'Email', placeholder: 'ops@company.com', hint: 'A teammate, or a shared inbox such as ops@company.com.', icon: Mail },
+  Discord: {
+    label: 'Discord',
+    placeholder: 'https://discord.com/api/webhooks/…',
+    hint: 'In Discord: channel settings, Integrations, Webhooks, then copy the webhook URL.',
+    icon: MessageSquare,
+  },
+  Webhook: {
+    label: 'Webhook',
+    placeholder: 'https://example.com/hooks/pingboard',
+    hint: 'PingBoard sends a JSON POST when a monitor goes down or recovers.',
+    icon: Webhook,
+  },
+}
 
 const LastAlert = ({ channel }: { channel: AlertChannel }) => {
   if (!channel.lastAlertAt) return <span>No alerts sent yet</span>
@@ -41,14 +57,17 @@ const AlertsPage = () => {
   const createChannel = useCreateAlertChannel(workspaceId)
   const setActive = useSetAlertChannelActive(workspaceId)
   const deleteChannel = useDeleteAlertChannel(workspaceId)
+  const testChannel = useTestAlertChannel(workspaceId)
   const removeDialog = useConfirmTarget<AlertChannel>()
 
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [type, setType] = useState<AlertChannelType>('Email')
 
   if (!workspace) return null
 
   // Teammates who are not on the list yet are offered while typing.
-  const listed = new Set(channels.data?.map((channel) => channel.email))
+  const listed = new Set(channels.data?.filter((channel) => channel.type === 'Email').map((channel) => channel.target))
   const suggestions = members.data?.filter((member) => !listed.has(member.email)) ?? []
 
   const handleAdd = (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -57,7 +76,7 @@ const AlertsPage = () => {
     setError(null)
 
     createChannel
-      .mutateAsync(String(new FormData(form).get('email')).trim())
+      .mutateAsync({ type, target: String(new FormData(form).get('target')).trim() })
       .then(() => form.reset())
       .catch((caught) => setError(getErrorMessage(caught)))
   }
@@ -65,6 +84,15 @@ const AlertsPage = () => {
   const handleToggle = (channel: AlertChannel, isActive: boolean) => {
     setError(null)
     setActive.mutateAsync({ channelId: channel.id, isActive }).catch((caught) => setError(getErrorMessage(caught)))
+  }
+
+  const handleTest = (channel: AlertChannel) => {
+    setError(null)
+    setNotice(null)
+    testChannel
+      .mutateAsync(channel.id)
+      .then(() => setNotice(`A test message was sent to ${channel.target}.`))
+      .catch((caught) => setError(getErrorMessage(caught)))
   }
 
   const handleRemove = (channel: AlertChannel) => {
@@ -77,7 +105,7 @@ const AlertsPage = () => {
   return (
     <div className="mx-auto max-w-3xl">
       {/* Header */}
-      <PageHeader title="Alerts" description="Who gets an email when a monitor goes down, and again when it recovers." />
+      <PageHeader title="Alerts" description="Where PingBoard tells you when a monitor goes down, and again when it recovers." />
 
       {!canManage ? (
         <p className="rounded-2xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground">
@@ -88,25 +116,39 @@ const AlertsPage = () => {
           {/* Add */}
           <section aria-labelledby="add-address" className="rounded-2xl border border-border bg-card p-5 sm:p-6">
             <h2 id="add-address" className="font-semibold">
-              Add an email address
+              Add an alert channel
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">A teammate, or a shared inbox such as ops@company.com.</p>
+            <div role="group" aria-label="Channel type" className="mt-4 flex flex-wrap gap-2">
+              {(Object.keys(TYPES) as AlertChannelType[]).map((key) => (
+                <Button
+                  key={key}
+                  type="button"
+                  variant={type === key ? 'default' : 'outline'}
+                  aria-pressed={type === key}
+                  onClick={() => setType(key)}
+                  className="h-9 rounded-lg px-3 text-sm"
+                >
+                  {TYPES[key].label}
+                </Button>
+              ))}
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">{TYPES[type].hint}</p>
 
-            <form onSubmit={handleAdd} className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+            <form key={type} onSubmit={handleAdd} className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <div className="grid gap-2">
-                <Label htmlFor="alert-email" className="text-sm font-medium">
-                  Email address
+                <Label htmlFor="alert-target" className="text-sm font-medium">
+                  {type === 'Email' ? 'Email address' : 'URL'}
                 </Label>
                 <Input
-                  id="alert-email"
-                  name="email"
-                  type="email"
-                  list="alert-suggestions"
-                  placeholder="ops@company.com"
+                  id="alert-target"
+                  name="target"
+                  type={type === 'Email' ? 'email' : 'url'}
+                  list={type === 'Email' ? 'alert-suggestions' : undefined}
+                  placeholder={TYPES[type].placeholder}
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
-                  maxLength={EMAIL_MAX_LENGTH}
+                  maxLength={TARGET_MAX_LENGTH}
                   required
                   className="h-11 rounded-xl text-base"
                 />
@@ -124,6 +166,11 @@ const AlertsPage = () => {
               </Button>
             </form>
 
+            {notice && (
+              <p role="status" className="mt-4 rounded-xl border border-border bg-muted px-3 py-2 text-sm">
+                {notice}
+              </p>
+            )}
             {error && (
               <p
                 role="alert"
@@ -152,7 +199,7 @@ const AlertsPage = () => {
             )}
             {channels.data?.length === 0 && (
               <p className="rounded-2xl border border-destructive/30 bg-card px-5 py-4 text-sm">
-                Nobody is on the list, so no alerts are sent. Add an address above.
+                Nothing is on the list, so no alerts are sent. Add a channel above.
               </p>
             )}
 
@@ -160,11 +207,14 @@ const AlertsPage = () => {
               <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                 {channels.data.map((channel) => (
                   <li key={channel.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
-                    <Mail aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    {(() => {
+                      const Icon = TYPES[channel.type].icon
+                      return <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    })()}
 
                     <div className="min-w-0 flex-1 basis-40">
                       <p className={`truncate text-sm font-medium ${channel.isActive ? '' : 'text-muted-foreground'}`}>
-                        {channel.email}
+                        {channel.target}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {channel.isActive ? <LastAlert channel={channel} /> : 'Off: no alerts are sent'}
@@ -172,11 +222,22 @@ const AlertsPage = () => {
                     </div>
 
                     <div className="ml-auto flex items-center gap-4">
+                      {channel.type !== 'Email' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={testChannel.isPending}
+                          onClick={() => handleTest(channel)}
+                          className="h-10 rounded-lg px-3 text-sm text-muted-foreground"
+                        >
+                          Test
+                        </Button>
+                      )}
                       <Switch
                         checked={channel.isActive}
                         disabled={setActive.isPending}
                         onCheckedChange={(checked) => handleToggle(channel, checked)}
-                        aria-label={`Send alerts to ${channel.email}`}
+                        aria-label={`Send alerts to ${channel.target}`}
                       />
                       <Button
                         type="button"
@@ -200,8 +261,8 @@ const AlertsPage = () => {
         <ConfirmDialog
           open={removeDialog.open}
           onOpenChange={removeDialog.onOpenChange}
-          title="Remove this address?"
-          description={`${removeDialog.target.email} will no longer be emailed when a monitor of ${workspace.name} goes down or recovers.`}
+          title="Remove this channel?"
+          description={`${removeDialog.target.target} will no longer get alerts when a monitor of ${workspace.name} goes down or recovers.`}
           confirmLabel="Remove"
           variant="destructive"
           isPending={deleteChannel.isPending}
