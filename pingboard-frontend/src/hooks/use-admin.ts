@@ -10,20 +10,17 @@ import {
   setUserSuspended,
   setWorkspacePlan,
 } from '@/services/admin'
+import type { TableQuery } from '@/hooks/use-table-state'
 
 // Every admin query key starts with 'admin'.
 
 export const useAdminOverviewQuery = () => useQuery({ queryKey: ['admin', 'overview'], queryFn: getAdminOverview })
 
-export const useAdminUsersQuery = (search: string, offset: number) =>
-  useQuery({ queryKey: ['admin', 'users', search, offset], queryFn: () => getAdminUsers(search, offset), placeholderData: keepPreviousData })
+export const useAdminUsersQuery = (query: TableQuery) =>
+  useQuery({ queryKey: ['admin', 'users', query], queryFn: () => getAdminUsers(query), placeholderData: keepPreviousData })
 
-export const useAdminWorkspacesQuery = (search: string, offset: number) =>
-  useQuery({
-    queryKey: ['admin', 'workspaces', search, offset],
-    queryFn: () => getAdminWorkspaces(search, offset),
-    placeholderData: keepPreviousData,
-  })
+export const useAdminWorkspacesQuery = (query: TableQuery) =>
+  useQuery({ queryKey: ['admin', 'workspaces', query], queryFn: () => getAdminWorkspaces(query), placeholderData: keepPreviousData })
 
 export const useAdminPlansQuery = () => useQuery({ queryKey: ['admin', 'plans'], queryFn: getAdminPlans })
 
@@ -31,16 +28,16 @@ export const useAdminPlansQuery = () => useQuery({ queryKey: ['admin', 'plans'],
 export const useAdminHealthQuery = () =>
   useQuery({ queryKey: ['admin', 'health'], queryFn: getAdminHealth, refetchInterval: 15_000 })
 
-export const useAdminIncidentsQuery = (status: string, offset: number) =>
+export const useAdminIncidentsQuery = (query: TableQuery) =>
   useQuery({
-    queryKey: ['admin', 'incidents', status, offset],
-    queryFn: () => getAdminIncidents(status, offset),
+    queryKey: ['admin', 'incidents', query],
+    queryFn: () => getAdminIncidents(query),
     placeholderData: keepPreviousData,
     refetchInterval: 15_000,
   })
 
-export const useAdminAuditQuery = (offset: number) =>
-  useQuery({ queryKey: ['admin', 'audit', offset], queryFn: () => getAdminAuditLog(offset), placeholderData: keepPreviousData })
+export const useAdminAuditQuery = (query: TableQuery) =>
+  useQuery({ queryKey: ['admin', 'audit', query], queryFn: () => getAdminAuditLog(query), placeholderData: keepPreviousData })
 
 export function useSetUserSuspended() {
   const queryClient = useQueryClient()

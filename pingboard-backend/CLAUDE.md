@@ -309,3 +309,7 @@ Run from repo root:
 
 ## Admin two-factor (removed)
 - Step 16 added an authenticator-app second sign-in and an admin-only token audience. It was removed again: super admins just sign in normally. The `AddAdminTotp` migration stays in history and `RemoveAdminTotp` drops its columns.
+
+## Admin tables (built, step 18)
+- Every admin list (`users`, `workspaces`, `incidents`, `audit-log`) takes the same query: `search`, `sort`, `dir` (`asc`/`desc`), `filter`, `limit` (1-100) and `offset` (`AdminListQueryModel`). Sorting is done in the database because the lists are paged; an unknown sort key falls back to the default order, a bad incident filter is a 400. Search is case-insensitive `ILIKE` with the wildcard characters escaped.
+- Sort keys: users `name|email|status|workspaces|lastActive|joined` (filters `active|suspended|admins`; people who never signed in always sort last), workspaces `name|owner|plan|members|monitors|created` (filter = a plan id; search also matches the owner's email), incidents `monitor|workspace|status|started|duration|error` (filter `Ongoing|Resolved`; search matches monitor, address, workspace and error), audit `when|admin|action` (search matches action, entity and admin email). Every list ends with `Id` as a tie-break so pages never repeat or skip a row.

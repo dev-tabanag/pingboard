@@ -115,7 +115,13 @@ const BillingPage = () => {
                   </Button>
                 )}
                 {!data.isConfigured && (
-                  <p className="mt-4 text-sm text-muted-foreground">Billing is not set up on this server, so plans can't be changed yet.</p>
+                  <div role="status" className="mt-4 rounded-xl border border-border bg-muted px-4 py-3 text-sm">
+                    <p className="font-medium">Paid plans are not switched on yet</p>
+                    <p className="mt-1 text-muted-foreground">
+                      Payments go through Stripe, and this server has no Stripe keys. The person running PingBoard needs to add a Stripe test key, the
+                      webhook secret and the two price ids (see "Billing with Stripe" in the README). Until then every workspace stays on its current plan.
+                    </p>
+                  </div>
                 )}
                 {data.isConfigured && !data.isOwner && (
                   <p className="mt-4 text-sm text-muted-foreground">Only the owner of the workspace can change the plan.</p>
@@ -156,7 +162,7 @@ const BillingPage = () => {
                         onClick={() => startCheckout.mutate(plan.id)}
                         className="mt-6 h-10 rounded-lg"
                       >
-                        {plan.canSubscribe ? `Upgrade to ${plan.name}` : 'Not available yet'}
+                        {plan.canSubscribe ? `Upgrade to ${plan.name}` : data.isConfigured ? 'No price set for this plan' : 'Billing not set up'}
                       </Button>
                     ) : plan.priceMonthly > 0 && data.hasCustomer ? (
                       <p className="mt-6 text-sm text-muted-foreground">Change plans with Manage billing.</p>

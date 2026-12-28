@@ -65,8 +65,7 @@ namespace API.Services
                 .Take(6)
                 .ToListAsync(cancellationToken);
 
-            var recentIncidents = await QueryIncidents(_context.Incidents.AsNoTracking())
-                .Take(8)
+            var recentIncidents = await QueryIncidents(_context.Incidents.AsNoTracking().OrderByDescending(i => i.StartedAt).Take(8))
                 .ToListAsync(cancellationToken);
 
             return new AdminOverviewModel
@@ -99,21 +98,42 @@ namespace API.Services
             };
         }
 
-        public async Task<AdminPageModel<AdminUserModel>> GetUsersAsync(string? search, int limit, int offset, CancellationToken cancellationToken = default)
+        // Sort keys: name, email, status, workspaces, lastActive, joined. Filters: active, suspended, admins.
+        public async Task<AdminPageModel<AdminUserModel>> GetUsersAsync(AdminListQueryModel list, CancellationToken cancellationToken = default)
         {
+            var (sort, desc) = ReadSort(list);
+
             var query = _context.Users.AsNoTracking().AsQueryable();
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(list.Search))
             {
-                var pattern = Pattern(search);
+                var pattern = Pattern(list.Search);
                 query = query.Where(u => EF.Functions.ILike(u.Email!, pattern, "\\") || EF.Functions.ILike(u.FullName!, pattern, "\\"));
             }
 
-            var items = await QueryUsers(query)
-                .OrderByDescending(u => u.CreatedAt)
-                .Skip(offset)
-                .Take(limit)
-                .ToListAsync(cancellationToken);
+            query = list.Filter?.ToLowerInvariant() switch
+            {
+                "active" => query.Where(u => !u.IsSuspended),
+                "suspended" => query.Where(u => u.IsSuspended),
+                "admins" => query.Where(u => u.IsPlatformAdmin),
+                _ => query
+            };
 
+            var projected = QueryUsers(query);
+            var ordered = sort switch
+            {
+                "name" => Order(projected, u => u.FullName.ToLower(), desc),
+                "email" => Order(projected, u => u.Email.ToLower(), desc),
+                "status" => Order(projected, u => u.IsSuspended, desc),
+                "workspaces" => Order(projected, u => u.WorkspaceCount, desc),
+                // People who never signed in always go last.
+                "lastactive" => desc
+                    ? projected.OrderBy(u => u.LastActiveAt == null).ThenByDescending(u => u.LastActiveAt)
+                    : projected.OrderBy(u => u.LastActiveAt == null).ThenBy(u => u.LastActiveAt),
+                "joined" => Order(projected, u => u.CreatedAt, desc),
+                _ => projected.OrderByDescending(u => u.CreatedAt)
+            };
+
+            var items = await ordered.ThenBy(u => u.Id).Skip(list.Offset).Take(list.Limit).ToListAsync(cancellationToken);
             return new AdminPageModel<AdminUserModel> { Items = items, Total = await query.CountAsync(cancellationToken) };
         }
 
@@ -158,33 +178,50 @@ namespace API.Services
             });
         }
 
-        public async Task<AdminPageModel<AdminWorkspaceModel>> GetWorkspacesAsync(string? search, int limit, int offset, CancellationToken cancellationToken = default)
+        // Sort keys: name, owner, plan, members, monitors, created. Filter: a plan id.
+        public async Task<AdminPageModel<AdminWorkspaceModel>> GetWorkspacesAsync(AdminListQueryModel list, CancellationToken cancellationToken = default)
         {
+            var (sort, desc) = ReadSort(list);
+
             var query = _context.Workspaces.AsNoTracking().AsQueryable();
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(list.Search))
             {
-                var pattern = Pattern(search);
-                query = query.Where(w => EF.Functions.ILike(w.Name!, pattern, "\\"));
+                var pattern = Pattern(list.Search);
+                query = query.Where(w => EF.Functions.ILike(w.Name!, pattern, "\\")
+                    || w.Members.Any(m => m.Role == WorkspaceRole.Owner && EF.Functions.ILike(m.User!.Email!, pattern, "\\")));
             }
 
-            var rows = await query
-                .OrderByDescending(w => w.CreatedAt)
-                .Skip(offset)
-                .Take(limit)
-                .Select(w => new
-                {
-                    w.Id,
-                    w.Name,
-                    w.PlanId,
-                    PlanName = w.Plan!.Name,
-                    w.SubscriptionStatus,
-                    HasSubscription = w.StripeSubscriptionId != null,
-                    OwnerEmail = w.Members.Where(m => m.Role == WorkspaceRole.Owner).Select(m => m.User!.Email).FirstOrDefault(),
-                    MemberCount = w.Members.Count,
-                    MonitorCount = w.Monitors.Count,
-                    w.CreatedAt
-                })
-                .ToListAsync(cancellationToken);
+            if (Guid.TryParse(list.Filter, out var planId))
+            {
+                query = query.Where(w => w.PlanId == planId);
+            }
+
+            var projected = query.Select(w => new
+            {
+                w.Id,
+                w.Name,
+                w.PlanId,
+                PlanName = w.Plan!.Name,
+                w.SubscriptionStatus,
+                HasSubscription = w.StripeSubscriptionId != null,
+                OwnerEmail = w.Members.Where(m => m.Role == WorkspaceRole.Owner).Select(m => m.User!.Email).FirstOrDefault(),
+                MemberCount = w.Members.Count,
+                MonitorCount = w.Monitors.Count,
+                w.CreatedAt
+            });
+
+            var ordered = sort switch
+            {
+                "name" => Order(projected, w => w.Name!.ToLower(), desc),
+                "owner" => Order(projected, w => (w.OwnerEmail ?? "").ToLower(), desc),
+                "plan" => Order(projected, w => w.PlanName, desc),
+                "members" => Order(projected, w => w.MemberCount, desc),
+                "monitors" => Order(projected, w => w.MonitorCount, desc),
+                "created" => Order(projected, w => w.CreatedAt, desc),
+                _ => projected.OrderByDescending(w => w.CreatedAt)
+            };
+
+            var rows = await ordered.ThenBy(w => w.Id).Skip(list.Offset).Take(list.Limit).ToListAsync(cancellationToken);
 
             return new AdminPageModel<AdminWorkspaceModel>
             {
@@ -271,10 +308,14 @@ namespace API.Services
                 })
                 .ToListAsync(cancellationToken);
 
-        public async Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(string? status, int limit, int offset, CancellationToken cancellationToken = default)
+        // Sort keys: monitor, workspace, status, started, duration, error. Filters: Ongoing, Resolved (anything else = all).
+        public async Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(AdminListQueryModel list, CancellationToken cancellationToken = default)
         {
+            var (sort, desc) = ReadSort(list);
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+
             var query = _context.Incidents.AsNoTracking().AsQueryable();
-            switch (status?.ToLowerInvariant())
+            switch (list.Filter?.ToLowerInvariant())
             {
                 case null or "" or "all":
                     break;
@@ -285,21 +326,60 @@ namespace API.Services
                     query = query.Where(i => i.ResolvedAt != null);
                     break;
                 default:
-                    return ServiceResult<AdminPageModel<AdminIncidentModel>>.Fail(ServiceError.BadRequest("The status must be All, Ongoing or Resolved."));
+                    return ServiceResult<AdminPageModel<AdminIncidentModel>>.Fail(ServiceError.BadRequest("The filter must be All, Ongoing or Resolved."));
             }
 
-            var items = await QueryIncidents(query).Skip(offset).Take(limit).ToListAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(list.Search))
+            {
+                var pattern = Pattern(list.Search);
+                query = query.Where(i => EF.Functions.ILike(i.Monitor!.Name!, pattern, "\\")
+                    || EF.Functions.ILike(i.Monitor.Url!, pattern, "\\")
+                    || EF.Functions.ILike(i.Monitor.Workspace!.Name!, pattern, "\\")
+                    || (i.ErrorMessage != null && EF.Functions.ILike(i.ErrorMessage, pattern, "\\")));
+            }
+
+            var ordered = sort switch
+            {
+                "monitor" => Order(query, i => i.Monitor!.Name!.ToLower(), desc),
+                "workspace" => Order(query, i => i.Monitor!.Workspace!.Name!.ToLower(), desc),
+                "status" => Order(query, i => i.ResolvedAt == null, desc),
+                "started" => Order(query, i => i.StartedAt, desc),
+                "duration" => Order(query, i => (i.ResolvedAt ?? now) - i.StartedAt, desc),
+                "error" => Order(query, i => i.ErrorType, desc),
+                _ => query.OrderByDescending(i => i.StartedAt)
+            };
+
+            var items = await QueryIncidents(ordered.ThenBy(i => i.Id).Skip(list.Offset).Take(list.Limit)).ToListAsync(cancellationToken);
             return ServiceResult<AdminPageModel<AdminIncidentModel>>.Ok(
                 new AdminPageModel<AdminIncidentModel> { Items = items, Total = await query.CountAsync(cancellationToken) });
         }
 
-        public async Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(int limit, int offset, CancellationToken cancellationToken = default)
+        // Sort keys: when, admin, action. Search matches the action, the thing changed and the admin's email.
+        public async Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(AdminListQueryModel list, CancellationToken cancellationToken = default)
         {
-            var items = await _context.AuditLogs
-                .AsNoTracking()
-                .OrderByDescending(a => a.CreatedAt)
-                .Skip(offset)
-                .Take(limit)
+            var (sort, desc) = ReadSort(list);
+
+            var query = _context.AuditLogs.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(list.Search))
+            {
+                var pattern = Pattern(list.Search);
+                query = query.Where(a => EF.Functions.ILike(a.Action!, pattern, "\\")
+                    || EF.Functions.ILike(a.EntityType!, pattern, "\\")
+                    || (a.User != null && EF.Functions.ILike(a.User.Email!, pattern, "\\")));
+            }
+
+            var ordered = sort switch
+            {
+                "admin" => Order(query, a => (a.User!.Email ?? "").ToLower(), desc),
+                "action" => Order(query, a => a.Action!, desc),
+                "when" => Order(query, a => a.CreatedAt, desc),
+                _ => query.OrderByDescending(a => a.CreatedAt)
+            };
+
+            var items = await ordered
+                .ThenBy(a => a.Id)
+                .Skip(list.Offset)
+                .Take(list.Limit)
                 .Select(a => new AdminAuditEntryModel
                 {
                     Id = a.Id,
@@ -313,7 +393,7 @@ namespace API.Services
                 })
                 .ToListAsync(cancellationToken);
 
-            return new AdminPageModel<AdminAuditEntryModel> { Items = items, Total = await _context.AuditLogs.CountAsync(cancellationToken) };
+            return new AdminPageModel<AdminAuditEntryModel> { Items = items, Total = await query.CountAsync(cancellationToken) };
         }
 
         public async Task<AdminHealthModel> GetHealthAsync(CancellationToken cancellationToken = default)
@@ -357,22 +437,20 @@ namespace API.Services
                 CreatedAt = u.CreatedAt
             });
 
-        // Newest first.
+        // The caller sorts (and pages) the incidents first.
         private static IQueryable<AdminIncidentModel> QueryIncidents(IQueryable<Incident> incidents) =>
-            incidents
-                .OrderByDescending(i => i.StartedAt)
-                .Select(i => new AdminIncidentModel
-                {
-                    Id = i.Id,
-                    MonitorName = i.Monitor!.Name!,
-                    MonitorUrl = i.Monitor.Url!,
-                    WorkspaceId = i.Monitor.WorkspaceId,
-                    WorkspaceName = i.Monitor.Workspace!.Name!,
-                    StartedAt = i.StartedAt,
-                    ResolvedAt = i.ResolvedAt,
-                    ErrorType = i.ErrorType.ToString(),
-                    ErrorMessage = i.ErrorMessage
-                });
+            incidents.Select(i => new AdminIncidentModel
+            {
+                Id = i.Id,
+                MonitorName = i.Monitor!.Name!,
+                MonitorUrl = i.Monitor.Url!,
+                WorkspaceId = i.Monitor.WorkspaceId,
+                WorkspaceName = i.Monitor.Workspace!.Name!,
+                StartedAt = i.StartedAt,
+                ResolvedAt = i.ResolvedAt,
+                ErrorType = i.ErrorType.ToString(),
+                ErrorMessage = i.ErrorMessage
+            });
 
         // One entry for each of the last `days` days, with 0 where nothing happened.
         private static List<AdminDayCountModel> FillDays(Dictionary<DateOnly, int> counts, DateOnly today, int days) =>
@@ -396,6 +474,13 @@ namespace API.Services
                 CreatedAt = now
             });
         }
+
+        // The sort key (lower case) and direction the table asked for.
+        private static (string Sort, bool Descending) ReadSort(AdminListQueryModel list) =>
+            ((list.Sort ?? "").Trim().ToLowerInvariant(), string.Equals(list.Dir, "desc", StringComparison.OrdinalIgnoreCase));
+
+        private static IOrderedQueryable<T> Order<T, TKey>(IQueryable<T> query, System.Linq.Expressions.Expression<Func<T, TKey>> key, bool descending) =>
+            descending ? query.OrderByDescending(key) : query.OrderBy(key);
 
         // "%text%" for ILIKE, with the wildcard characters of the search text made harmless.
         private static string Pattern(string search) =>

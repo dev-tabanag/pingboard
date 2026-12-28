@@ -1,12 +1,12 @@
-import { useState } from 'react'
-
-import AdminPager from '@/components/admin-pager'
-import { AdminCard, AdminTable, Badge, EmptyRow, ErrorText, Loading, PageTitle, Td, Th } from '@/components/admin/admin-ui'
+import { AdminCard, Badge, ErrorText, PageTitle } from '@/components/admin/admin-ui'
+import DataTable, { type Column } from '@/components/admin/data-table'
+import TablePagination from '@/components/admin/table-pagination'
+import TableToolbar from '@/components/admin/table-toolbar'
 import { useAdminAuditQuery } from '@/hooks/use-admin'
+import { useTableState } from '@/hooks/use-table-state'
 import { getErrorMessage } from '@/lib/api-error'
 import { formatDateTime } from '@/lib/format'
-
-const PAGE = 50
+import type { AdminAuditEntry } from '@/types/admin'
 
 // {"Email":"a@b.com"} -> "Email: a@b.com"
 const describe = (details: string) => {
@@ -21,45 +21,41 @@ const describe = (details: string) => {
   }
 }
 
+const columns: Column<AdminAuditEntry>[] = [
+  { key: 'when', header: 'When', sortKey: 'when', firstDir: 'desc', className: 'whitespace-nowrap text-muted-foreground', cell: (entry) => formatDateTime(entry.createdAt) },
+  { key: 'admin', header: 'Admin', sortKey: 'admin', cell: (entry) => entry.adminEmail ?? 'Deleted account' },
+  { key: 'action', header: 'Action', sortKey: 'action', cell: (entry) => <Badge>{entry.action}</Badge> },
+  { key: 'details', header: 'Details', className: 'text-muted-foreground', cell: (entry) => describe(entry.details) },
+]
+
 const AdminAuditPage = () => {
-  const [offset, setOffset] = useState(0)
-  const audit = useAdminAuditQuery(offset)
+  const table = useTableState({ sort: 'when', dir: 'desc', pageSize: 50 })
+  const audit = useAdminAuditQuery(table.query)
 
   return (
     <>
-      <PageTitle title="Audit log" description="Every change an admin made, newest first." />
+      <PageTitle title="Audit log" description="Every change an admin made." />
 
-      {audit.isPending && <Loading />}
       {audit.isError && <ErrorText message={getErrorMessage(audit.error)} />}
 
-      {audit.data && (
-        <AdminCard>
-          <AdminTable label="Audit log">
-            <thead>
-              <tr>
-                <Th>When</Th>
-                <Th>Admin</Th>
-                <Th>Action</Th>
-                <Th>Details</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {audit.data.items.map((entry) => (
-                <tr key={entry.id}>
-                  <Td className="whitespace-nowrap text-muted-foreground">{formatDateTime(entry.createdAt)}</Td>
-                  <Td>{entry.adminEmail ?? 'Deleted account'}</Td>
-                  <Td>
-                    <Badge>{entry.action}</Badge>
-                  </Td>
-                  <Td className="text-muted-foreground">{describe(entry.details)}</Td>
-                </tr>
-              ))}
-              {audit.data.items.length === 0 && <EmptyRow colSpan={4}>Nothing has been done yet.</EmptyRow>}
-            </tbody>
-          </AdminTable>
-        </AdminCard>
-      )}
-      {audit.data && <AdminPager offset={offset} pageSize={PAGE} total={audit.data.total} onChange={setOffset} />}
+      <AdminCard>
+        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search by action or admin" />
+
+        <DataTable
+          label="Audit log"
+          columns={columns}
+          rows={audit.data?.items}
+          rowKey={(entry) => entry.id}
+          sort={table.sort}
+          dir={table.dir}
+          onSort={table.toggleSort}
+          isLoading={audit.isPending}
+          isRefreshing={audit.isPlaceholderData}
+          emptyMessage={table.searchInput ? 'Nothing matches your search.' : 'Nothing has been done yet.'}
+        />
+
+        <TablePagination page={table.page} pageSize={table.pageSize} total={audit.data?.total ?? 0} onPage={table.setPage} onPageSize={table.setPageSize} />
+      </AdminCard>
     </>
   )
 }

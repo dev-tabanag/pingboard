@@ -8,20 +8,20 @@ namespace API.Services.Interfaces
     {
         Task<AdminOverviewModel> GetOverviewAsync(CancellationToken cancellationToken = default);
 
-        Task<AdminPageModel<AdminUserModel>> GetUsersAsync(string? search, int limit, int offset, CancellationToken cancellationToken = default);
+        Task<AdminPageModel<AdminUserModel>> GetUsersAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
 
         Task<ServiceResult<AdminUserModel>> SetSuspendedAsync(Guid adminId, Guid userId, bool suspended, CancellationToken cancellationToken = default);
 
-        Task<AdminPageModel<AdminWorkspaceModel>> GetWorkspacesAsync(string? search, int limit, int offset, CancellationToken cancellationToken = default);
+        Task<AdminPageModel<AdminWorkspaceModel>> GetWorkspacesAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
 
         Task<ServiceResult<AdminWorkspaceModel>> SetWorkspacePlanAsync(Guid adminId, Guid workspaceId, AdminSetPlanRequestModel request, CancellationToken cancellationToken = default);
 
         Task<List<AdminPlanModel>> GetPlansAsync(CancellationToken cancellationToken = default);
 
-        // Incidents of every workspace. status: All, Ongoing or Resolved.
-        Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(string? status, int limit, int offset, CancellationToken cancellationToken = default);
+        // Incidents of every workspace. Filter: All, Ongoing or Resolved.
+        Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
 
-        Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(int limit, int offset, CancellationToken cancellationToken = default);
+        Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(AdminListQueryModel list, CancellationToken cancellationToken = default);
 
         Task<AdminHealthModel> GetHealthAsync(CancellationToken cancellationToken = default);
     }

@@ -1,85 +1,96 @@
-import { useState } from 'react'
-
-import AdminPager from '@/components/admin-pager'
-import { AdminCard, AdminTable, EmptyRow, ErrorText, Loading, PageTitle, Td, Th } from '@/components/admin/admin-ui'
+import { AdminCard, ErrorText, PageTitle } from '@/components/admin/admin-ui'
+import DataTable, { type Column } from '@/components/admin/data-table'
 import IncidentStatus from '@/components/admin/incident-status'
+import TablePagination from '@/components/admin/table-pagination'
+import TableToolbar from '@/components/admin/table-toolbar'
 import SegmentedControl from '@/components/segmented-control'
 import { useAdminIncidentsQuery } from '@/hooks/use-admin'
-import { getErrorMessage } from '@/lib/api-error'
+import { useTableState } from '@/hooks/use-table-state'
 import { incidentDuration } from '@/lib/admin-incident'
-import { formatDateTime } from '@/lib/format'
-import { PAGE_SIZE } from '@/services/admin'
+import { getErrorMessage } from '@/lib/api-error'
+import { formatDateTime, formatTimeAgo } from '@/lib/format'
+import type { AdminIncident } from '@/types/admin'
 
-type Status = 'All' | 'Ongoing' | 'Resolved'
+type Filter = '' | 'Ongoing' | 'Resolved'
+
+const columns: Column<AdminIncident>[] = [
+  {
+    key: 'monitor',
+    header: 'Monitor',
+    sortKey: 'monitor',
+    cell: (incident) => (
+      <>
+        <p className="font-medium">{incident.monitorName}</p>
+        <p className="max-w-56 truncate text-xs text-muted-foreground" title={incident.monitorUrl}>
+          {incident.monitorUrl}
+        </p>
+      </>
+    ),
+  },
+  { key: 'workspace', header: 'Workspace', sortKey: 'workspace', cell: (incident) => <span className="text-muted-foreground">{incident.workspaceName}</span> },
+  { key: 'status', header: 'Status', sortKey: 'status', cell: (incident) => <IncidentStatus incident={incident} /> },
+  {
+    key: 'started',
+    header: 'Started',
+    sortKey: 'started',
+    firstDir: 'desc',
+    className: 'whitespace-nowrap text-muted-foreground',
+    cell: (incident) => <span title={formatDateTime(incident.startedAt)}>{formatTimeAgo(incident.startedAt)}</span>,
+  },
+  { key: 'duration', header: 'Duration', sortKey: 'duration', firstDir: 'desc', className: 'whitespace-nowrap tabular-nums', cell: (incident) => incidentDuration(incident) },
+  {
+    key: 'error',
+    header: 'Error',
+    sortKey: 'error',
+    className: 'max-w-64 truncate text-muted-foreground',
+    cell: (incident) => (
+      <span title={incident.errorMessage ?? undefined}>
+        {incident.errorType}
+        {incident.errorMessage ? `: ${incident.errorMessage}` : ''}
+      </span>
+    ),
+  },
+]
 
 const AdminIncidentsPage = () => {
-  const [status, setStatus] = useState<Status>('All')
-  const [offset, setOffset] = useState(0)
-  const incidents = useAdminIncidentsQuery(status, offset)
+  const table = useTableState({ sort: 'started', dir: 'desc' })
+  const incidents = useAdminIncidentsQuery(table.query)
 
   return (
     <>
-      <PageTitle
-        title="Incidents"
-        description="Every incident of every workspace. Refreshes by itself."
-        actions={
-          <SegmentedControl
+      <PageTitle title="Incidents" description="Every incident of every workspace. Refreshes by itself." />
+
+      {incidents.isError && <ErrorText message={getErrorMessage(incidents.error)} />}
+
+      <AdminCard>
+        <TableToolbar searchInput={table.searchInput} onSearch={table.setSearchInput} placeholder="Search monitor, address, workspace or error">
+          <SegmentedControl<Filter>
             label="Status"
-            value={status}
+            value={table.filter as Filter}
             options={[
-              { value: 'All', label: 'All' },
+              { value: '', label: 'All' },
               { value: 'Ongoing', label: 'Ongoing' },
               { value: 'Resolved', label: 'Resolved' },
             ]}
-            onChange={(value) => {
-              setStatus(value)
-              setOffset(0)
-            }}
+            onChange={table.setFilter}
           />
-        }
-      />
+        </TableToolbar>
 
-      {incidents.isError && <ErrorText message={getErrorMessage(incidents.error)} />}
-      {incidents.isPending && <Loading />}
+        <DataTable
+          label="Incidents"
+          columns={columns}
+          rows={incidents.data?.items}
+          rowKey={(incident) => incident.id}
+          sort={table.sort}
+          dir={table.dir}
+          onSort={table.toggleSort}
+          isLoading={incidents.isPending}
+          isRefreshing={incidents.isPlaceholderData}
+          emptyMessage={table.searchInput || table.filter ? 'No incidents match your search or filter.' : 'No incidents have happened yet.'}
+        />
 
-      {incidents.data && (
-        <AdminCard>
-          <AdminTable label="Incidents">
-            <thead>
-              <tr>
-                <Th>Monitor</Th>
-                <Th>Workspace</Th>
-                <Th>Status</Th>
-                <Th>Started</Th>
-                <Th>Duration</Th>
-                <Th>Error</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {incidents.data.items.map((incident) => (
-                <tr key={incident.id}>
-                  <Td>
-                    <p className="font-medium">{incident.monitorName}</p>
-                    <p className="max-w-56 truncate text-xs text-muted-foreground">{incident.monitorUrl}</p>
-                  </Td>
-                  <Td className="text-muted-foreground">{incident.workspaceName}</Td>
-                  <Td>
-                    <IncidentStatus incident={incident} />
-                  </Td>
-                  <Td className="whitespace-nowrap text-muted-foreground">{formatDateTime(incident.startedAt)}</Td>
-                  <Td className="whitespace-nowrap tabular-nums">{incidentDuration(incident)}</Td>
-                  <Td className="max-w-64 truncate text-muted-foreground" title={incident.errorMessage ?? undefined}>
-                    {incident.errorType}
-                    {incident.errorMessage ? `: ${incident.errorMessage}` : ''}
-                  </Td>
-                </tr>
-              ))}
-              {incidents.data.items.length === 0 && <EmptyRow colSpan={6}>No incidents.</EmptyRow>}
-            </tbody>
-          </AdminTable>
-        </AdminCard>
-      )}
-      {incidents.data && <AdminPager offset={offset} pageSize={PAGE_SIZE} total={incidents.data.total} onChange={setOffset} />}
+        <TablePagination page={table.page} pageSize={table.pageSize} total={incidents.data?.total ?? 0} onPage={table.setPage} onPageSize={table.setPageSize} />
+      </AdminCard>
     </>
   )
 }

@@ -27,10 +27,10 @@ namespace API.Controllers
         public async Task<ActionResult<AdminOverviewModel>> Overview(CancellationToken cancellationToken) =>
             await _adminService.GetOverviewAsync(cancellationToken);
 
-        /// <summary>All users, newest first. `search` matches name or email.</summary>
+        /// <summary>All users. `search` matches name or email; `sort` is name, email, status, workspaces, lastActive or joined; `filter` is active, suspended or admins.</summary>
         [HttpGet("users")]
-        public async Task<ActionResult<AdminPageModel<AdminUserModel>>> Users(string? search, int limit = 25, int offset = 0, CancellationToken cancellationToken = default) =>
-            await _adminService.GetUsersAsync(search, Clamp(limit), Math.Max(0, offset), cancellationToken);
+        public async Task<ActionResult<AdminPageModel<AdminUserModel>>> Users([FromQuery] AdminListQueryModel list, CancellationToken cancellationToken = default) =>
+            await _adminService.GetUsersAsync(Normalize(list), cancellationToken);
 
         /// <summary>Suspends a user: they are signed out and can't sign in until unsuspended.</summary>
         [HttpPost("users/{userId:guid}/suspend")]
@@ -47,10 +47,10 @@ namespace API.Controllers
         public Task<ActionResult<AdminUserModel>> Unsuspend(Guid userId, CancellationToken cancellationToken) =>
             SetSuspended(userId, false, cancellationToken);
 
-        /// <summary>All workspaces, newest first. `search` matches the name.</summary>
+        /// <summary>All workspaces. `search` matches the name or the owner's email; `sort` is name, owner, plan, members, monitors or created; `filter` is a plan id.</summary>
         [HttpGet("workspaces")]
-        public async Task<ActionResult<AdminPageModel<AdminWorkspaceModel>>> Workspaces(string? search, int limit = 25, int offset = 0, CancellationToken cancellationToken = default) =>
-            await _adminService.GetWorkspacesAsync(search, Clamp(limit), Math.Max(0, offset), cancellationToken);
+        public async Task<ActionResult<AdminPageModel<AdminWorkspaceModel>>> Workspaces([FromQuery] AdminListQueryModel list, CancellationToken cancellationToken = default) =>
+            await _adminService.GetWorkspacesAsync(Normalize(list), cancellationToken);
 
         /// <summary>Moves a workspace to another plan by hand (not for workspaces that pay through Stripe).</summary>
         [HttpPut("workspaces/{workspaceId:guid}/plan")]
@@ -74,13 +74,13 @@ namespace API.Controllers
         public async Task<ActionResult<List<AdminPlanModel>>> Plans(CancellationToken cancellationToken) =>
             await _adminService.GetPlansAsync(cancellationToken);
 
-        /// <summary>Incidents of every workspace, newest first. `status` is All, Ongoing or Resolved.</summary>
+        /// <summary>Incidents of every workspace. `filter` is All, Ongoing or Resolved; `sort` is monitor, workspace, status, started, duration or error.</summary>
         [HttpGet("incidents")]
         [ProducesResponseType(typeof(AdminPageModel<AdminIncidentModel>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<ActionResult<AdminPageModel<AdminIncidentModel>>> Incidents(string? status, int limit = 25, int offset = 0, CancellationToken cancellationToken = default)
+        public async Task<ActionResult<AdminPageModel<AdminIncidentModel>>> Incidents([FromQuery] AdminListQueryModel list, CancellationToken cancellationToken = default)
         {
-            var result = await _adminService.GetIncidentsAsync(status, Clamp(limit), Math.Max(0, offset), cancellationToken);
+            var result = await _adminService.GetIncidentsAsync(Normalize(list), cancellationToken);
             if (!result.IsSuccess)
             {
                 return ErrorResponse(result.Error!);
@@ -89,10 +89,10 @@ namespace API.Controllers
             return result.Value!;
         }
 
-        /// <summary>The audit log, newest first.</summary>
+        /// <summary>The audit log. `sort` is when, admin or action.</summary>
         [HttpGet("audit-log")]
-        public async Task<ActionResult<AdminPageModel<AdminAuditEntryModel>>> AuditLog(int limit = 50, int offset = 0, CancellationToken cancellationToken = default) =>
-            await _adminService.GetAuditLogAsync(Clamp(limit), Math.Max(0, offset), cancellationToken);
+        public async Task<ActionResult<AdminPageModel<AdminAuditEntryModel>>> AuditLog([FromQuery] AdminListQueryModel list, CancellationToken cancellationToken = default) =>
+            await _adminService.GetAuditLogAsync(Normalize(list), cancellationToken);
 
         /// <summary>Is the system working: database, monitor worker, alerts, email, billing.</summary>
         [HttpGet("health")]
@@ -110,6 +110,12 @@ namespace API.Controllers
             return result.Value!;
         }
 
-        private static int Clamp(int limit) => Math.Clamp(limit, 1, MaxPageSize);
+        // Keeps the page size and position in range.
+        private static AdminListQueryModel Normalize(AdminListQueryModel list)
+        {
+            list.Limit = Math.Clamp(list.Limit, 1, MaxPageSize);
+            list.Offset = Math.Max(0, list.Offset);
+            return list;
+        }
     }
 }
