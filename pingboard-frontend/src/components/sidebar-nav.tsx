@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Activity, Bell, Building2, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+import { Activity, Bell, Building2, CreditCard, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
 
 import WorkspaceSwitcher from '@/components/workspace-switcher'
 import { useOngoingIncidentCountQuery } from '@/hooks/use-incidents'
@@ -27,6 +27,7 @@ const MAIN_LINKS: NavItem[] = [
 
 // Pinned to the bottom of the sidebar.
 const SECONDARY_LINKS: NavItem[] = [
+  { label: 'Billing', to: '/billing', icon: CreditCard, managersOnly: true },
   { label: 'Workspace settings', to: '/workspace', icon: Building2 },
   { label: 'Account settings', to: '/account', icon: Settings },
 ]
@@ -76,7 +77,7 @@ const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
       ))}
 
       <div className="mt-auto flex flex-col gap-1 border-t border-border pt-4">
-        {SECONDARY_LINKS.map((item) => (
+        {SECONDARY_LINKS.filter((item) => !item.managersOnly || canManage).map((item) => (
           <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}
       </div>

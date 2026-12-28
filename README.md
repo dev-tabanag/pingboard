@@ -16,7 +16,7 @@ It is a multi-tenant SaaS: users sign up, create a workspace (their company), an
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query, Axios, Recharts |
 | Database | PostgreSQL 17 in Docker                                                                     |
 | Live     | SignalR (the server pushes monitor changes to the browser)                                  |
-| Planned  | Stripe billing                                                             |
+| Billing  | Stripe subscriptions (test mode)                                           |
 
 ## Repository layout
 
@@ -47,7 +47,8 @@ pingboard/
 | Email alerts when a monitor goes down and recovers, with a manageable alert list | Done, connected to the API |
 | GitHub deploys: signed webhooks, deploy list, and incidents linked to the deploy that went out just before | Done, connected to the API |
 | Discord and webhook alerts (SSRF-guarded, with a Test button) | Done, connected to the API            |
-| Billing (Stripe), platform admin                            | Planned                                 |
+| Billing (Stripe Checkout + portal, webhook keeps the plan in sync) | Done, needs Stripe test keys     |
+| Platform admin back-office                                  | Planned                                 |
 
 ## Quick start
 
