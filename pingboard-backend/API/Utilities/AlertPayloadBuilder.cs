@@ -49,6 +49,49 @@ namespace API.Utilities
             alert.Event == AlertEvent.Down ? Red : Green,
             alert);
 
+        // A Slack incoming-webhook message: one coloured attachment.
+        public static string BuildSlackJson(AlertPayload alert)
+        {
+            var down = alert.Event == AlertEvent.Down;
+            var fields = new JsonArray
+            {
+                SlackField("Monitor", $"{SlackText(Limit(alert.MonitorName, 200))}\n{SlackText(Limit(WithoutQuery(alert.MonitorUrl), 200))}"),
+                SlackField(down ? "What happened" : "What had happened", SlackText(Limit(alert.Error, 900))),
+                SlackField("Down since", alert.StartedAt.ToString("yyyy-MM-dd HH:mm 'UTC'"))
+            };
+            if (alert.ResolvedAt is not null)
+            {
+                fields.Add(SlackField("Recovered", alert.ResolvedAt.Value.ToString("yyyy-MM-dd HH:mm 'UTC'")));
+            }
+            if (alert.LikelyCause is not null)
+            {
+                fields.Add(SlackField("Likely cause", SlackText(Limit(alert.LikelyCause, 900))));
+            }
+
+            return new JsonObject
+            {
+                ["text"] = SlackText(down ? $"{Limit(alert.MonitorName, 200)} is down" : $"{Limit(alert.MonitorName, 200)} is back up"),
+                ["attachments"] = new JsonArray(new JsonObject
+                {
+                    ["color"] = down ? "#E5484D" : "#30A46C",
+                    ["title"] = SlackText(Limit(alert.WorkspaceName, 200)),
+                    ["title_link"] = alert.IncidentUrl,
+                    ["fields"] = fields
+                })
+            }.ToJsonString();
+        }
+
+        public static string BuildTestSlackJson(string workspaceName) =>
+            new JsonObject
+            {
+                ["text"] = "Test alert from PingBoard",
+                ["attachments"] = new JsonArray(new JsonObject
+                {
+                    ["color"] = "#3E63DD",
+                    ["text"] = SlackText($"Alerts for {Limit(workspaceName, 200)} will arrive in this channel.")
+                })
+            }.ToJsonString();
+
         public static string BuildTestWebhookJson(string workspaceName) =>
             new JsonObject
             {
@@ -102,6 +145,16 @@ namespace API.Utilities
             };
             return body.ToJsonString(new JsonSerializerOptions());
         }
+
+        private static JsonObject SlackField(string title, string value) => new()
+        {
+            ["title"] = title,
+            ["value"] = string.IsNullOrWhiteSpace(value) ? "-" : value,
+            ["short"] = false
+        };
+
+        // Slack reads <...> as links and mentions, so user text must not contain them raw.
+        private static string SlackText(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
         private static JsonObject Field(string name, string value) => new()
         {

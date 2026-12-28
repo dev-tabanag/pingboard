@@ -55,6 +55,39 @@ namespace API.Controllers
             return StatusCode(StatusCodes.Status201Created, result.Value);
         }
 
+        /// <summary>The quiet hours of the workspace.</summary>
+        [HttpGet("quiet-hours")]
+        [ProducesResponseType(typeof(QuietHoursModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<QuietHoursModel>> GetQuietHours(Guid workspaceId, CancellationToken cancellationToken)
+        {
+            var result = await _alertChannelService.GetQuietHoursAsync(User.GetUserId(), workspaceId, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
+        /// <summary>Sets (or switches off) the quiet hours: alerts raised in that window wait until it ends.</summary>
+        [HttpPut("quiet-hours")]
+        [ProducesResponseType(typeof(QuietHoursModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<QuietHoursModel>> SetQuietHours(Guid workspaceId, QuietHoursModel request, CancellationToken cancellationToken)
+        {
+            var result = await _alertChannelService.SetQuietHoursAsync(User.GetUserId(), workspaceId, request, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return ErrorResponse(result.Error!);
+            }
+
+            return result.Value!;
+        }
+
         /// <summary>Turns an address on or off.</summary>
         [HttpPut("{channelId:guid}")]
         [ProducesResponseType(typeof(AlertChannelResponseModel), StatusCodes.Status200OK)]

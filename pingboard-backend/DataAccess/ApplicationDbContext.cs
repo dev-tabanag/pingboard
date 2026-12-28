@@ -27,6 +27,7 @@ namespace DataAccess
         public virtual DbSet<StatusPageMonitor> StatusPageMonitors { get; set; }
         public virtual DbSet<AuditLog> AuditLogs { get; set; }
         public virtual DbSet<Invoice> Invoices { get; set; }
+        public virtual DbSet<MaintenanceWindow> MaintenanceWindows { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

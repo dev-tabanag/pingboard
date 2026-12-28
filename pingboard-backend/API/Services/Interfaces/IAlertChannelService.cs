@@ -15,6 +15,11 @@ namespace API.Services.Interfaces
         // Sends a test message to a webhook or Discord channel.
         Task<ServiceResult> TestAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default);
 
+        Task<ServiceResult<QuietHoursModel>> GetQuietHoursAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
+
+        // Alerts raised during quiet hours wait until they end. Pass Enabled = false to switch them off.
+        Task<ServiceResult<QuietHoursModel>> SetQuietHoursAsync(Guid userId, Guid workspaceId, QuietHoursModel request, CancellationToken cancellationToken = default);
+
         Task<ServiceResult> DeleteAsync(Guid userId, Guid workspaceId, Guid channelId, CancellationToken cancellationToken = default);
     }
 }

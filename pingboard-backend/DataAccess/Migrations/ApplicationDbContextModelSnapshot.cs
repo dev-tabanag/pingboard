@@ -407,6 +407,41 @@ namespace DataAccess.Migrations
                     b.ToTable("Invoices");
                 });
 
+            modelBuilder.Entity("DataAccess.Entities.MaintenanceWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("MonitorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MonitorId");
+
+                    b.HasIndex("WorkspaceId", "EndsAt");
+
+                    b.ToTable("MaintenanceWindows");
+                });
+
             modelBuilder.Entity("DataAccess.Entities.MonitorDailyStat", b =>
                 {
                     b.Property<Guid>("MonitorId")
@@ -803,6 +838,15 @@ namespace DataAccess.Migrations
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("QuietHoursEndMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuietHoursStartMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QuietHoursUtcOffsetMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<string>("StripeCustomerId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -973,6 +1017,24 @@ namespace DataAccess.Migrations
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("DataAccess.Entities.MaintenanceWindow", b =>
+                {
+                    b.HasOne("DataAccess.Entities.UptimeMonitor", "Monitor")
+                        .WithMany()
+                        .HasForeignKey("MonitorId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("DataAccess.Entities.Workspace", "Workspace")
+                        .WithMany("MaintenanceWindows")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Monitor");
 
                     b.Navigation("Workspace");
                 });
@@ -1151,6 +1213,8 @@ namespace DataAccess.Migrations
                     b.Navigation("Invitations");
 
                     b.Navigation("Invoices");
+
+                    b.Navigation("MaintenanceWindows");
 
                     b.Navigation("Members");
 

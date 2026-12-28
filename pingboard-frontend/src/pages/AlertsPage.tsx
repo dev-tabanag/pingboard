@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Mail, MessageSquare, TriangleAlert, Webhook } from 'lucide-react'
+import { Hash, Mail, MessageSquare, TriangleAlert, Webhook } from 'lucide-react'
 
 import ConfirmDialog from '@/components/confirm-dialog'
 import PageHeader from '@/components/page-header'
+import QuietHoursSection from '@/components/quiet-hours-section'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,6 +26,12 @@ const TYPES: Record<AlertChannelType, { label: string; placeholder: string; hint
     placeholder: 'https://discord.com/api/webhooks/…',
     hint: 'In Discord: channel settings, Integrations, Webhooks, then copy the webhook URL.',
     icon: MessageSquare,
+  },
+  Slack: {
+    label: 'Slack',
+    placeholder: 'https://hooks.slack.com/services/…',
+    hint: 'In Slack: create an app, turn on Incoming Webhooks, add one to a channel and copy its URL.',
+    icon: Hash,
   },
   Webhook: {
     label: 'Webhook',
@@ -180,6 +187,8 @@ const AlertsPage = () => {
               </p>
             )}
           </section>
+
+          <QuietHoursSection workspaceId={workspaceId} />
 
           {/* List */}
           <section aria-labelledby="alert-list" className="mt-8">

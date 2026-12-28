@@ -83,6 +83,21 @@ namespace API.Services
                 return true;
             }
 
+            // Quiet hours can hold an alert back for hours. By then "it is down" may be false, and a recovery without a
+            // delivered "down" would make no sense, so neither is sent.
+            if (alert.Event == AlertEvent.Down && details.ResolvedAt is not null)
+            {
+                await RecordAsync(alert, success: false, "Not sent: the incident had already resolved.", retry: false);
+                return true;
+            }
+
+            if (alert.Event == AlertEvent.Recovered
+                && !await _context.AlertLogs.AnyAsync(l => l.IncidentId == alert.IncidentId && l.AlertChannelId == alert.AlertChannelId && l.Event == AlertEvent.Down && l.Success, cancellationToken))
+            {
+                await RecordAsync(alert, success: false, "Not sent: the down alert was never delivered.", retry: false);
+                return true;
+            }
+
             var incidentUrl = $"{_frontendSettings.BaseUrl.TrimEnd('/')}/incidents/{alert.IncidentId}?workspace={details.WorkspaceId}";
             var likelyCause = details.DeploySha is null
                 ? null
@@ -122,9 +137,12 @@ namespace API.Services
                 return true;
             }
 
-            var json = type == AlertChannelType.Discord
-                ? AlertPayloadBuilder.BuildDiscordJson(payload)
-                : AlertPayloadBuilder.BuildWebhookJson(payload);
+            var json = type switch
+            {
+                AlertChannelType.Discord => AlertPayloadBuilder.BuildDiscordJson(payload),
+                AlertChannelType.Slack => AlertPayloadBuilder.BuildSlackJson(payload),
+                _ => AlertPayloadBuilder.BuildWebhookJson(payload)
+            };
 
             var failure = await _webhookSender.PostJsonAsync(url!, json, cancellationToken);
 
