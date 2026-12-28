@@ -54,6 +54,7 @@ builder.Services.AddOptions<EncryptionSettings>()
     .Bind(builder.Configuration.GetSection(EncryptionSettings.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+builder.Services.AddOptions<StripeSettings>().Bind(builder.Configuration.GetSection(StripeSettings.SectionName));
 builder.Services.AddOptions<GitHubSettings>().Bind(builder.Configuration.GetSection(GitHubSettings.SectionName));
 
 // Services. They query ApplicationDbContext (DataAccess) directly.
@@ -80,6 +81,9 @@ builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IAlertChannelService, AlertChannelService>();
 builder.Services.AddScoped<IAlertDeliveryService, AlertDeliveryService>();
 builder.Services.AddSingleton<IAlertWebhookSenderService, AlertWebhookSenderService>();
+builder.Services.AddHttpClient<IStripeApiService, StripeApiService>();
+builder.Services.AddScoped<IBillingService, BillingService>();
+builder.Services.AddScoped<IStripeWebhookService, StripeWebhookService>();
 builder.Services.AddHostedService<AlertWorker>();
 builder.Services.AddSingleton<ISecretProtectorService, SecretProtectorService>();
 builder.Services.AddScoped<IGitHubRepositoryService, GitHubRepositoryService>();
