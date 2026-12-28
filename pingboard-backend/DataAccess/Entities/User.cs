@@ -21,6 +21,12 @@ namespace DataAccess.Entities
 
         public bool EmailVerified { get; set; }
 
+        // Owner of the whole application. Set only directly in the database, never through the API.
+        public bool IsPlatformAdmin { get; set; }
+
+        // A suspended account can't sign in or refresh a session. Set by a platform admin.
+        public bool IsSuspended { get; set; }
+
         [Required]
         public DateTime CreatedAt { get; set; }
 

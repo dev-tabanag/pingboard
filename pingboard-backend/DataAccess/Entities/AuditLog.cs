@@ -8,8 +8,8 @@ namespace DataAccess.Entities
         [Key]
         public Guid Id { get; set; }
 
-        [Required]
-        public Guid WorkspaceId { get; set; }
+        // Null for actions that belong to no workspace (e.g. a platform admin suspending a user).
+        public Guid? WorkspaceId { get; set; }
 
         public Guid? UserId { get; set; }
 

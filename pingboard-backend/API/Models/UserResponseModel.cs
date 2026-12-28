@@ -10,6 +10,9 @@ namespace API.Models
 
         public bool EmailVerified { get; set; }
 
+        // True for the owner of the whole application: shows the admin area in the web app.
+        public bool IsPlatformAdmin { get; set; }
+
         public DateTime CreatedAt { get; set; }
     }
 }

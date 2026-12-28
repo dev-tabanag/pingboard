@@ -48,7 +48,7 @@ pingboard/
 | GitHub deploys: signed webhooks, deploy list, and incidents linked to the deploy that went out just before | Done, connected to the API |
 | Discord and webhook alerts (SSRF-guarded, with a Test button) | Done, connected to the API            |
 | Billing (Stripe Checkout + portal, webhook keeps the plan in sync) | Done, needs Stripe test keys     |
-| Platform admin back-office                                  | Planned                                 |
+| Platform admin back-office: overview, users (suspend), workspaces (plan override), plans, system health, audit log | Done, connected to the API |
 
 ## Quick start
 
