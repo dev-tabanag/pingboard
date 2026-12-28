@@ -2,6 +2,7 @@ import api from '@/services/api'
 import type {
   AdminAuditEntry,
   AdminHealth,
+  AdminIncident,
   AdminOverview,
   AdminPage,
   AdminPlan,
@@ -37,6 +38,10 @@ export async function getAdminPlans() {
 
 export async function getAdminHealth() {
   return (await api.get<AdminHealth>('/api/admin/health')).data
+}
+
+export async function getAdminIncidents(status: string, offset: number) {
+  return (await api.get<AdminPage<AdminIncident>>('/api/admin/incidents', { params: { status, limit: PAGE_SIZE, offset } })).data
 }
 
 export async function getAdminAuditLog(offset: number) {

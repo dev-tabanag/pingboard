@@ -10,13 +10,6 @@ import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import AccountPage from '@/pages/AccountPage'
 import AlertsPage from '@/pages/AlertsPage'
-import AdminAuditPage from '@/pages/admin/AdminAuditPage'
-import AdminHealthPage from '@/pages/admin/AdminHealthPage'
-import AdminLayout from '@/pages/admin/AdminLayout'
-import AdminOverviewPage from '@/pages/admin/AdminOverviewPage'
-import AdminPlansPage from '@/pages/admin/AdminPlansPage'
-import AdminUsersPage from '@/pages/admin/AdminUsersPage'
-import AdminWorkspacesPage from '@/pages/admin/AdminWorkspacesPage'
 import BillingPage from '@/pages/BillingPage'
 import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
 import DashboardPage from '@/pages/DashboardPage'
@@ -30,6 +23,16 @@ import PublicStatusPage from '@/pages/PublicStatusPage'
 import StatusPagesPage from '@/pages/StatusPagesPage'
 import TeamPage from '@/pages/TeamPage'
 import WorkspaceSettingsPage from '@/pages/WorkspaceSettingsPage'
+
+// The admin console is its own app inside the app: customers never download it.
+const AdminShell = lazy(() => import('@/components/admin/admin-shell'))
+const AdminAuditPage = lazy(() => import('@/pages/admin/AdminAuditPage'))
+const AdminHealthPage = lazy(() => import('@/pages/admin/AdminHealthPage'))
+const AdminIncidentsPage = lazy(() => import('@/pages/admin/AdminIncidentsPage'))
+const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'))
+const AdminPlansPage = lazy(() => import('@/pages/admin/AdminPlansPage'))
+const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'))
+const AdminWorkspacesPage = lazy(() => import('@/pages/admin/AdminWorkspacesPage'))
 
 // Loaded on demand so the charting library only downloads when a monitor is opened.
 const MonitorDetailPage = lazy(() => import('@/pages/MonitorDetailPage'))
@@ -55,6 +58,25 @@ const App = () => {
       <Route element={<ProtectedRoute />}>
         <Route path="/workspaces/new" element={<CreateWorkspacePage />} />
 
+        {/* The owner's console: its own shell, nothing of the customer side. Super admins only. */}
+        <Route
+          element={
+            <Suspense fallback={null}>
+              <AdminRoute />
+            </Suspense>
+          }
+        >
+          <Route path="/admin" element={<AdminShell />}>
+            <Route index element={<AdminOverviewPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
+            <Route path="workspaces" element={<AdminWorkspacesPage />} />
+            <Route path="incidents" element={<AdminIncidentsPage />} />
+            <Route path="plans" element={<AdminPlansPage />} />
+            <Route path="health" element={<AdminHealthPage />} />
+            <Route path="audit" element={<AdminAuditPage />} />
+          </Route>
+        </Route>
+
         <Route
           element={
             <LiveUpdatesProvider>
@@ -63,18 +85,6 @@ const App = () => {
           }
         >
           <Route path="/account" element={<AccountPage />} />
-
-          {/* The owner's back-office: platform admins only */}
-          <Route element={<AdminRoute />}>
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<AdminOverviewPage />} />
-              <Route path="users" element={<AdminUsersPage />} />
-              <Route path="workspaces" element={<AdminWorkspacesPage />} />
-              <Route path="plans" element={<AdminPlansPage />} />
-              <Route path="health" element={<AdminHealthPage />} />
-              <Route path="audit" element={<AdminAuditPage />} />
-            </Route>
-          </Route>
 
           {/* Pages that show workspace data: a user without a workspace is sent to create one first */}
           <Route element={<RequireWorkspace />}>

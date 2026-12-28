@@ -18,6 +18,9 @@ namespace API.Services.Interfaces
 
         Task<List<AdminPlanModel>> GetPlansAsync(CancellationToken cancellationToken = default);
 
+        // Incidents of every workspace. status: All, Ongoing or Resolved.
+        Task<ServiceResult<AdminPageModel<AdminIncidentModel>>> GetIncidentsAsync(string? status, int limit, int offset, CancellationToken cancellationToken = default);
+
         Task<AdminPageModel<AdminAuditEntryModel>> GetAuditLogAsync(int limit, int offset, CancellationToken cancellationToken = default);
 
         Task<AdminHealthModel> GetHealthAsync(CancellationToken cancellationToken = default);
