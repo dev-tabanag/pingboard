@@ -171,4 +171,84 @@ public class BillingServiceTests
         Assert.True(result.Value.IsConfigured);
         Assert.All(result.Value.Plans, plan => Assert.Equal(plan.PriceMonthly > 0, plan.CanSubscribe));
     }
+
+    [Fact]
+    public async Task DemoSubscribe_WritesAnInvoice()
+    {
+        var (service, context, workspaceId) = Create(demo: true);
+
+        await service.DemoSubscribeAsync(Guid.NewGuid(), workspaceId, PlanIds.Pro);
+
+        var invoice = Assert.Single(context.Invoices);
+        Assert.Equal("Pro", invoice.PlanName);
+        Assert.True(invoice.Amount > 0);
+        Assert.StartsWith("DEMO-", invoice.Number);
+        Assert.True(invoice.IsDemo);
+        var list = await service.GetInvoicesAsync(Guid.NewGuid(), workspaceId);
+        Assert.Single(list.Value!);
+    }
+
+    [Fact]
+    public async Task Invoices_AreHiddenFromMembers()
+    {
+        var (service, _, workspaceId) = Create(demo: true, role: WorkspaceRole.Member);
+
+        Assert.False((await service.GetInvoicesAsync(Guid.NewGuid(), workspaceId)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Trial_GivesProForFourteenDays_OnlyOnce()
+    {
+        var (service, context, workspaceId) = Create(demo: true);
+
+        var first = await service.DemoStartTrialAsync(Guid.NewGuid(), workspaceId);
+
+        Assert.True(first.IsSuccess);
+        Assert.Equal(14, first.Value!.TrialDays);
+        Assert.Equal(new DateTime(2026, 3, 15, 0, 0, 0, DateTimeKind.Utc), first.Value.TrialEndsAt);
+        Assert.False(first.Value.CanStartTrial);
+        var workspace = await context.Workspaces.FirstAsync();
+        Assert.Equal(PlanIds.Pro, workspace.PlanId);
+        Assert.Equal(SubscriptionStatus.Trialing, workspace.SubscriptionStatus);
+
+        // Cancelling the trial goes back to Free, and a second trial is refused.
+        Assert.True((await service.DemoCancelAsync(Guid.NewGuid(), workspaceId)).IsSuccess);
+        Assert.Equal(PlanIds.Free, (await context.Workspaces.FirstAsync()).PlanId);
+        Assert.False((await service.DemoStartTrialAsync(Guid.NewGuid(), workspaceId)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Trial_IsRefusedOnAPaidPlanAndWithoutDemoMode()
+    {
+        var (service, context, workspaceId) = Create(demo: true);
+        await service.DemoSubscribeAsync(Guid.NewGuid(), workspaceId, PlanIds.Pro);
+        Assert.False((await service.DemoStartTrialAsync(Guid.NewGuid(), workspaceId)).IsSuccess);
+
+        var (off, _, offId) = Create(demo: false);
+        Assert.False((await off.DemoStartTrialAsync(Guid.NewGuid(), offId)).IsSuccess);
+        Assert.Equal(PlanIds.Pro, (await context.Workspaces.FirstAsync()).PlanId);
+    }
+
+    [Fact]
+    public async Task ExpireTrials_MovesRunOutTrialsBackToFree()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var context = new ApplicationDbContext(options);
+        context.Database.EnsureCreated();
+        var now = new DateTime(2026, 3, 20, 0, 0, 0, DateTimeKind.Utc);
+        Workspace Trial(DateTime ends, string? sub = null) => new() { Id = Guid.NewGuid(), Name = "w", PlanId = PlanIds.Pro, SubscriptionStatus = SubscriptionStatus.Trialing, TrialEndsAt = ends, StripeSubscriptionId = sub, CreatedAt = now };
+        var over = Trial(now.AddDays(-1));
+        var running = Trial(now.AddDays(3));
+        var converted = Trial(now.AddDays(-1), "demo_sub_x");
+        context.Workspaces.AddRange(over, running, converted);
+        await context.SaveChangesAsync();
+
+        var maintenance = new MaintenanceService(context, new FixedClock(new DateTimeOffset(now)));
+        var ended = await maintenance.ExpireTrialsAsync();
+
+        Assert.Equal(1, ended);
+        Assert.Equal(PlanIds.Free, (await context.Workspaces.FindAsync(over.Id))!.PlanId);
+        Assert.Equal(PlanIds.Pro, (await context.Workspaces.FindAsync(running.Id))!.PlanId);
+        Assert.Equal(PlanIds.Pro, (await context.Workspaces.FindAsync(converted.Id))!.PlanId);
+    }
 }

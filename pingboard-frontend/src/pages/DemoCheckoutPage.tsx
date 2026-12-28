@@ -24,7 +24,7 @@ const DemoCheckoutPage = () => {
   if (!workspace) return null
 
   const plan = billing.data?.plans.find((candidate) => candidate.id === params.get('plan'))
-  const canPay = Boolean(billing.data?.isDemo && isOwner && plan && plan.priceMonthly > 0 && !plan.isCurrent)
+  const canPay = Boolean(billing.data?.isDemo && isOwner && plan && plan.priceMonthly > 0 && (!plan.isCurrent || billing.data.subscriptionStatus === 'Trialing'))
 
   const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()

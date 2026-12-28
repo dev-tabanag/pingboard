@@ -28,5 +28,23 @@ export type Billing = {
   hasCustomer: boolean
   // Only the owner can change the plan.
   isOwner: boolean
+  // While a free trial runs: when it ends.
+  trialEndsAt: string | null
+  // True when the owner can still start the free trial (once per workspace, from the Free plan).
+  canStartTrial: boolean
+  trialDays: number
   plans: BillingPlan[]
+}
+
+// InvoiceModel on the backend: a payment record of demo billing.
+export type Invoice = {
+  id: string
+  number: string
+  planName: string
+  amount: number
+  currency: string
+  isDemo: boolean
+  issuedAt: string
+  periodStart: string
+  periodEnd: string
 }

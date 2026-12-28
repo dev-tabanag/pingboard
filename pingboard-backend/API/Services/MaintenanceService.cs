@@ -1,5 +1,8 @@
 using API.Services.Interfaces;
 using DataAccess;
+using DataAccess.Constants;
+using DataAccess.Entities;
+using DataAccess.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace API.Services
@@ -15,7 +18,37 @@ namespace API.Services
             _timeProvider = timeProvider;
 
             // The first run after a long stop can have a lot of rows to go through.
-            _context.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            if (_context.Database.IsRelational())
+            {
+                _context.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            }
+        }
+
+        public async Task<int> ExpireTrialsAsync(CancellationToken cancellationToken = default)
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var expired = await _context.Workspaces
+                .Where(w => w.SubscriptionStatus == SubscriptionStatus.Trialing && w.TrialEndsAt != null && w.TrialEndsAt <= now && w.StripeSubscriptionId == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var workspace in expired)
+            {
+                workspace.PlanId = PlanIds.Free;
+                workspace.SubscriptionStatus = SubscriptionStatus.None;
+                _context.AuditLogs.Add(new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    WorkspaceId = workspace.Id,
+                    Action = "billing.trial_ended",
+                    EntityType = "Workspace",
+                    EntityId = workspace.Id,
+                    Details = "{}",
+                    CreatedAt = now
+                });
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            return expired.Count;
         }
 
         public async Task<int> RollUpDailyStatsAsync(int lookbackDays, CancellationToken cancellationToken = default)

@@ -1,5 +1,5 @@
 import api from '@/services/api'
-import type { Billing } from '@/types/billing'
+import type { Billing, Invoice } from '@/types/billing'
 
 const url = (workspaceId: string) => `/api/workspaces/${workspaceId}/billing`
 
@@ -22,6 +22,16 @@ export async function openBillingPortal(workspaceId: string) {
 // Demo billing only: no payment, the plan just changes.
 export async function demoSubscribe(workspaceId: string, planId: string) {
   const { data } = await api.post<Billing>(`${url(workspaceId)}/demo/subscribe`, { planId })
+  return data
+}
+
+export async function demoStartTrial(workspaceId: string) {
+  const { data } = await api.post<Billing>(`${url(workspaceId)}/demo/trial`)
+  return data
+}
+
+export async function getInvoices(workspaceId: string) {
+  const { data } = await api.get<Invoice[]>(`${url(workspaceId)}/invoices`)
   return data
 }
 
