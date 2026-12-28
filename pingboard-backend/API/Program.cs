@@ -56,6 +56,7 @@ builder.Services.AddOptions<EncryptionSettings>()
     .Bind(builder.Configuration.GetSection(EncryptionSettings.SectionName))
     .ValidateDataAnnotations()
     .ValidateOnStart();
+builder.Services.AddOptions<BillingSettings>().Bind(builder.Configuration.GetSection(BillingSettings.SectionName));
 builder.Services.AddOptions<StripeSettings>().Bind(builder.Configuration.GetSection(StripeSettings.SectionName));
 builder.Services.AddOptions<GitHubSettings>().Bind(builder.Configuration.GetSection(GitHubSettings.SectionName));
 

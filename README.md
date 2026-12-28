@@ -89,6 +89,10 @@ npm install
 npm run dev
 ```
 
+### Demo billing (no Stripe needed)
+
+Set `"Billing": { "DemoMode": true }` (Docker turns it on by default through `Billing__DemoMode`) and the Billing page gets a fake TEST checkout: nothing is charged, no payment provider is used, and the plan really changes. The owner can switch plans or cancel back to Free. Demo mode switches itself off as soon as Stripe keys are set, so a real server can't hand out paid plans for free.
+
 ### Billing with Stripe
 
 Paid plans (Pro and Business) are bought through Stripe Checkout. Billing stays switched off, and the Billing page says so, until the API has Stripe keys. In Stripe's **test mode**:

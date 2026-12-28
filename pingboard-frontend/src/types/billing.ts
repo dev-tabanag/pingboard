@@ -20,6 +20,8 @@ export type BillingPlan = {
 export type Billing = {
   // False while the server has no Stripe key: billing is off.
   isConfigured: boolean
+  // True when billing is the built-in demo: a fake checkout, nothing is charged.
+  isDemo: boolean
   currentPlanId: string
   subscriptionStatus: SubscriptionStatus
   currentPeriodEnd: string | null

@@ -61,6 +61,8 @@ export type AdminWorkspace = {
   subscriptionStatus: string
   // True when Stripe manages the plan, so it can't be changed by hand.
   hasSubscription: boolean
+  // True when the subscription comes from the built-in demo billing, not Stripe.
+  isDemoSubscription: boolean
   ownerEmail: string | null
   memberCount: number
   monitorCount: number
@@ -92,6 +94,7 @@ export type AdminHealth = {
   ongoingIncidents: number
   emailConfigured: boolean
   billingConfigured: boolean
+  billingDemo: boolean
 }
 
 export type AdminAuditEntry = {

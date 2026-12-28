@@ -4,6 +4,7 @@ using API.Settings;
 using API.Utilities;
 using DataAccess;
 using DataAccess.Constants;
+using DataAccess.Entities;
 using DataAccess.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -18,6 +19,8 @@ namespace API.Services
         private readonly IWorkspaceAccessService _accessService;
         private readonly IStripeApiService _stripe;
         private readonly StripeSettings _settings;
+        private readonly BillingSettings _billing;
+        private readonly TimeProvider _timeProvider;
         private readonly FrontendSettings _frontend;
 
         public BillingService(
@@ -25,12 +28,16 @@ namespace API.Services
             IWorkspaceAccessService accessService,
             IStripeApiService stripe,
             IOptions<StripeSettings> settings,
+            IOptions<BillingSettings> billing,
+            TimeProvider timeProvider,
             IOptions<FrontendSettings> frontend)
         {
             _context = context;
             _accessService = accessService;
             _stripe = stripe;
             _settings = settings.Value;
+            _billing = billing.Value;
+            _timeProvider = timeProvider;
             _frontend = frontend.Value;
         }
 
@@ -47,7 +54,8 @@ namespace API.Services
 
             return ServiceResult<BillingResponseModel>.Ok(new BillingResponseModel
             {
-                IsConfigured = _settings.IsConfigured,
+                IsConfigured = _settings.IsConfigured || IsDemo,
+                IsDemo = IsDemo,
                 CurrentPlanId = workspace.PlanId,
                 SubscriptionStatus = workspace.SubscriptionStatus,
                 CurrentPeriodEnd = workspace.CurrentPeriodEnd,
@@ -65,7 +73,7 @@ namespace API.Services
                     GitHubIntegration = p.GitHubIntegration,
                     CheckRetentionDays = p.CheckRetentionDays,
                     IsCurrent = p.Id == workspace.PlanId,
-                    CanSubscribe = _settings.IsConfigured && PriceFor(p.Id) is not null
+                    CanSubscribe = IsDemo ? p.PriceMonthly > 0 : _settings.IsConfigured && PriceFor(p.Id) is not null
                 }).ToList()
             });
         }
@@ -124,6 +132,102 @@ namespace API.Services
             }
 
             return ToLink(await _stripe.CreatePortalSessionAsync(customerId, ReturnUrl(null), cancellationToken));
+        }
+
+        // Demo billing is on only without Stripe keys, so a real server can never hand out plans for free.
+        private bool IsDemo => _billing.DemoMode && !_settings.IsConfigured;
+
+        private static bool IsDemoSubscriptionId(string? id) => id is not null && id.StartsWith("demo_", StringComparison.Ordinal);
+
+        public async Task<ServiceResult<BillingResponseModel>> DemoSubscribeAsync(Guid userId, Guid workspaceId, Guid planId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Owner, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(access.Error!);
+            }
+
+            if (!IsDemo)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.BadRequest("Demo billing is not switched on."));
+            }
+
+            var workspace = access.Value!.Workspace!;
+            if (workspace.StripeSubscriptionId is not null && !IsDemoSubscriptionId(workspace.StripeSubscriptionId))
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("This workspace has a real subscription."));
+            }
+
+            var plan = await _context.Plans.FirstOrDefaultAsync(p => p.Id == planId && p.PriceMonthly > 0, cancellationToken);
+            if (plan is null)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.BadRequest("That plan can't be bought."));
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var from = workspace.Plan!.Name;
+            workspace.PlanId = plan.Id;
+            workspace.SubscriptionStatus = SubscriptionStatus.Active;
+            workspace.StripeCustomerId ??= $"demo_cus_{workspace.Id:N}";
+            workspace.StripeSubscriptionId ??= $"demo_sub_{Guid.NewGuid():N}";
+            workspace.CurrentPeriodEnd = now.AddDays(30);
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspace.Id,
+                UserId = userId,
+                Action = "billing.demo_subscribed",
+                EntityType = "Workspace",
+                EntityId = workspace.Id,
+                Details = System.Text.Json.JsonSerializer.Serialize(new { from, to = plan.Name }),
+                CreatedAt = now
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return await GetAsync(userId, workspaceId, cancellationToken);
+        }
+
+        public async Task<ServiceResult<BillingResponseModel>> DemoCancelAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        {
+            var access = await _accessService.GetMembershipAsync(userId, workspaceId, WorkspaceRole.Owner, cancellationToken);
+            if (!access.IsSuccess)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(access.Error!);
+            }
+
+            if (!IsDemo)
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.BadRequest("Demo billing is not switched on."));
+            }
+
+            var workspace = access.Value!.Workspace!;
+            if (!IsDemoSubscriptionId(workspace.StripeSubscriptionId))
+            {
+                return ServiceResult<BillingResponseModel>.Fail(ServiceError.Conflict("This workspace has no demo subscription."));
+            }
+
+            var from = workspace.Plan!.Name;
+            workspace.PlanId = PlanIds.Free;
+            workspace.SubscriptionStatus = SubscriptionStatus.Canceled;
+            workspace.StripeSubscriptionId = null;
+            workspace.StripeCustomerId = null;
+            workspace.CurrentPeriodEnd = null;
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspace.Id,
+                UserId = userId,
+                Action = "billing.demo_canceled",
+                EntityType = "Workspace",
+                EntityId = workspace.Id,
+                Details = System.Text.Json.JsonSerializer.Serialize(new { from, to = "Free" }),
+                CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+
+            return await GetAsync(userId, workspaceId, cancellationToken);
         }
 
         // The Stripe price of a paid plan, or null for Free and unset prices.

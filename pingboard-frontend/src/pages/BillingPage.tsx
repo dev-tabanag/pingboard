@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, FlaskConical } from 'lucide-react'
 
+import ConfirmDialog from '@/components/confirm-dialog'
 import PageHeader from '@/components/page-header'
 import { Button } from '@/components/ui/button'
-import { useBillingQuery, useOpenBillingPortal, useStartCheckout } from '@/hooks/use-billing'
+import { useBillingQuery, useDemoCancel, useDemoSubscribe, useOpenBillingPortal, useStartCheckout } from '@/hooks/use-billing'
+import { useConfirmTarget } from '@/hooks/use-confirm-target'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { useWorkspacesKey } from '@/hooks/use-workspaces'
 import { getErrorMessage } from '@/lib/api-error'
@@ -47,6 +49,10 @@ const BillingPage = () => {
     (data) => checkout === 'success' && data?.plans.find((plan) => plan.isCurrent)?.priceMonthly === 0 && Date.now() - startedAt < 60_000,
   )
   const startCheckout = useStartCheckout(workspaceId)
+  const demoSubscribe = useDemoSubscribe(workspaceId)
+  const demoCancel = useDemoCancel(workspaceId)
+  const cancelDialog = useConfirmTarget<string>()
+  const navigate = useNavigate()
   const openPortal = useOpenBillingPortal(workspaceId)
 
   // The workspace list carries the plan name and limits, so it is refreshed when the plan changes.
@@ -58,7 +64,7 @@ const BillingPage = () => {
   if (!workspace) return null
 
   const data = billing.data
-  const error = startCheckout.error ?? openPortal.error
+  const error = startCheckout.error ?? openPortal.error ?? demoSubscribe.error
   const current = data?.plans.find((plan) => plan.isCurrent)
 
   return (
@@ -73,7 +79,7 @@ const BillingPage = () => {
         <>
           {checkout === 'success' && (
             <p role="status" className="mb-6 rounded-xl border border-border bg-muted px-4 py-3 text-sm">
-              Thanks! Your payment went through. The plan updates in a moment.
+              {data?.isDemo ? 'Done! Your plan is active. This was a test checkout, so nothing was charged.' : 'Thanks! Your payment went through. The plan updates in a moment.'}
             </p>
           )}
           {checkout === 'cancelled' && (
@@ -103,7 +109,21 @@ const BillingPage = () => {
                   {data.currentPeriodEnd && data.subscriptionStatus !== 'Canceled' && ` · renews ${formatDate(data.currentPeriodEnd)}`}
                 </p>
 
-                {data.hasCustomer && data.isOwner && (
+                {data.isDemo && (
+                  <p className="mt-4 flex items-start gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-sm">
+                    <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      <strong>Demo billing.</strong> Checkout is a test: no payment provider is connected and nothing is charged. Switching plans really changes
+                      the limits of this workspace.
+                    </span>
+                  </p>
+                )}
+                {data.isDemo && data.hasCustomer && data.isOwner && (
+                  <Button type="button" variant="outline" onClick={() => cancelDialog.ask('cancel')} className="mt-4 h-10 rounded-lg px-4">
+                    Cancel subscription
+                  </Button>
+                )}
+                {!data.isDemo && data.hasCustomer && data.isOwner && (
                   <Button
                     type="button"
                     variant="outline"
@@ -114,7 +134,7 @@ const BillingPage = () => {
                     {openPortal.isPending ? 'Opening…' : 'Manage billing'}
                   </Button>
                 )}
-                {!data.isConfigured && (
+                {!data.isConfigured && !data.isDemo && (
                   <div role="status" className="mt-4 rounded-xl border border-border bg-muted px-4 py-3 text-sm">
                     <p className="font-medium">Paid plans are not switched on yet</p>
                     <p className="mt-1 text-muted-foreground">
@@ -155,6 +175,15 @@ const BillingPage = () => {
 
                     {plan.isCurrent ? (
                       <p className="mt-6 text-sm font-medium">Your current plan</p>
+                    ) : data.isDemo && plan.priceMonthly > 0 && data.isOwner ? (
+                      <Button
+                        type="button"
+                        disabled={demoSubscribe.isPending}
+                        onClick={() => (data.hasCustomer ? demoSubscribe.mutate(plan.id) : navigate(`/billing/demo-checkout?plan=${plan.id}`))}
+                        className="mt-6 h-10 rounded-lg"
+                      >
+                        {data.hasCustomer ? `Switch to ${plan.name}` : `Upgrade to ${plan.name}`}
+                      </Button>
                     ) : plan.priceMonthly > 0 && data.isOwner && !data.hasCustomer ? (
                       <Button
                         type="button"
@@ -164,7 +193,7 @@ const BillingPage = () => {
                       >
                         {plan.canSubscribe ? `Upgrade to ${plan.name}` : data.isConfigured ? 'No price set for this plan' : 'Billing not set up'}
                       </Button>
-                    ) : plan.priceMonthly > 0 && data.hasCustomer ? (
+                    ) : plan.priceMonthly > 0 && data.hasCustomer && !data.isDemo ? (
                       <p className="mt-6 text-sm text-muted-foreground">Change plans with Manage billing.</p>
                     ) : null}
                   </li>
@@ -173,6 +202,25 @@ const BillingPage = () => {
             </>
           )}
         </>
+      )}
+
+      {cancelDialog.target && (
+        <ConfirmDialog
+          open={cancelDialog.open}
+          onOpenChange={cancelDialog.onOpenChange}
+          title="Cancel the subscription?"
+          description={`${workspace.name} goes back to the Free plan right away. Anything above the Free limits stays, but nothing new can be added past them.`}
+          confirmLabel="Cancel subscription"
+          variant="destructive"
+          isPending={demoCancel.isPending}
+          error={cancelDialog.error}
+          onConfirm={() =>
+            demoCancel
+              .mutateAsync()
+              .then(() => cancelDialog.close())
+              .catch((caught) => cancelDialog.setError(getErrorMessage(caught)))
+          }
+        />
       )}
     </div>
   )

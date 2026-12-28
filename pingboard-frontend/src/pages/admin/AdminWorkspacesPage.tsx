@@ -33,7 +33,7 @@ const AdminWorkspacesPage = () => {
         workspace.hasSubscription ? (
           <div className="flex items-center gap-2">
             <span>{workspace.planName}</span>
-            <Badge tone={workspace.subscriptionStatus === 'Active' ? 'good' : 'warn'}>Stripe · {workspace.subscriptionStatus}</Badge>
+            <Badge tone={workspace.subscriptionStatus === 'Active' ? 'good' : 'warn'}>{workspace.isDemoSubscription ? 'Demo' : 'Stripe'} · {workspace.subscriptionStatus}</Badge>
           </div>
         ) : (
           <NativeSelect
