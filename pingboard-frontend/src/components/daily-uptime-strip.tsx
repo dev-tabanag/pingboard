@@ -24,8 +24,7 @@ const describe = (day: DailyUptime) =>
     ? `${formatDay(day.date)}: no checks`
     : `${formatDay(day.date)}: ${day.uptimePercent}% uptime, ${day.totalChecks} ${day.totalChecks === 1 ? 'check' : 'checks'}`
 
-// One thin bar per day, with the daily uptime in each bar's tooltip. Meant for the monitor page, where the real
-// numbers exist (the older `UptimeStrip` only knows up or down and is used by the sample data).
+// One thin bar per day, with the daily uptime in each bar's tooltip. Used on the monitor page and the status pages.
 const DailyUptimeStrip = ({ days, className = 'h-10' }: DailyUptimeStripProps) => {
   if (days.length === 0) {
     return <div className={`${className} rounded-[2px] bg-muted`} aria-label="No checks yet" />
@@ -41,7 +40,7 @@ const DailyUptimeStrip = ({ days, className = 'h-10' }: DailyUptimeStripProps) =
         aria-label={`Last ${days.length} days: ${
           withChecks.length === 0 ? 'no checks yet' : downDays === 0 ? 'no downtime' : `${downDays} with downtime`
         }`}
-        className={`flex items-end gap-[2px] ${className}`}
+        className={`flex items-end gap-px sm:gap-[2px] ${className}`}
       >
         {days.map((day) => (
           <span key={day.date} title={describe(day)} className={`h-full flex-1 rounded-[2px] ${barClass(day.uptimePercent)}`} />

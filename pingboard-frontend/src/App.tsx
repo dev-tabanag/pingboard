@@ -17,6 +17,7 @@ import IncidentDetailPage from '@/pages/IncidentDetailPage'
 import IncidentsPage from '@/pages/IncidentsPage'
 import InvitePage from '@/pages/InvitePage'
 import MonitorsPage from '@/pages/MonitorsPage'
+import PublicStatusPage from '@/pages/PublicStatusPage'
 import StatusPagesPage from '@/pages/StatusPagesPage'
 import TeamPage from '@/pages/TeamPage'
 import WorkspaceSettingsPage from '@/pages/WorkspaceSettingsPage'
@@ -28,6 +29,9 @@ const App = () => {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
+
+      {/* What a workspace shares with its own customers. Works signed in or out. */}
+      <Route path="/status/:slug" element={<PublicStatusPage />} />
 
       {/* Opened from the invitation email. Works signed in or out. */}
       <Route path="/invite" element={<InvitePage />} />

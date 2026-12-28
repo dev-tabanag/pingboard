@@ -84,6 +84,10 @@ builder.Services.AddSingleton<ISecretProtectorService, SecretProtectorService>()
 builder.Services.AddScoped<IGitHubRepositoryService, GitHubRepositoryService>();
 builder.Services.AddScoped<IGitHubWebhookService, GitHubWebhookService>();
 builder.Services.AddScoped<IEmailSenderService, SmtpEmailSenderService>();
+builder.Services.AddScoped<IStatusPageService, StatusPageService>();
+builder.Services.AddScoped<IPublicStatusService, PublicStatusService>();
+// Holds the public status pages for a few seconds.
+builder.Services.AddMemoryCache();
 
 // Live updates: the server pushes "this monitor changed" to the browsers of the workspace's members.
 builder.Services.AddSignalR();

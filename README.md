@@ -36,7 +36,7 @@ pingboard/
 | Users: profile, change password, delete account             | Done                                    |
 | Frontend: homepage, login, register, dashboard, account, dark mode | Done, connected to the API       |
 | Frontend: Incidents (list, detail, filters, sidebar badge)  | Done, connected to the API              |
-| Frontend: Status pages                                      | Preview with sample data (not connected) |
+| Public status pages: chosen monitors, current status, 90-day uptime and recent incidents, shared by link | Done, connected to the API |
 | Workspaces and membership check (create, list, rename, delete; frontend switcher and settings) | Done, connected to the API |
 | Invitations by email (SMTP) and team management (members, roles, remove, leave) | Done, connected to the API |
 | Monitors: add, edit, pause/resume, delete, plan limits (frontend and API) | Done, connected to the API |
@@ -46,7 +46,7 @@ pingboard/
 | Live updates (SignalR): dashboard, monitors and incidents change without a reload | Done, connected to the API |
 | Email alerts when a monitor goes down and recovers, with a manageable alert list | Done, connected to the API |
 | GitHub deploys: signed webhooks, deploy list, and incidents linked to the deploy that went out just before | Done, connected to the API |
-| Status page, billing, Discord/webhook alerts | Planned            |
+| Billing, Discord/webhook alerts                             | Planned                                 |
 
 ## Quick start
 

@@ -39,10 +39,9 @@ The dev server (normally `http://localhost:5173`) proxies `/api` and `/hubs` (We
 | `/team`, `/workspace`| Team, workspace     | Signed in     | Backend API                   |
 | `/account`           | Account settings    | Signed in     | Backend API (`/api/users/me`) |
 | `/alerts`            | Alert list          | Owner, Admin  | Backend API                   |
-| `/deploys`           | Deploys             | Signed in     | **Sample data**               |
-| `/status-pages`      | Status pages        | Signed in     | **Sample data**               |
-
-Pages marked sample data are previews: they use `src/data/sample-data.ts`, show a "Preview with sample data" banner, and don't save anything. To connect one when its backend endpoint exists, add the call in `src/services/`, a TanStack Query hook in `src/hooks/`, swap the sample import in the page, and remove the banner.
+| `/deploys`           | Deploys             | Signed in     | API                           |
+| `/status-pages`      | Status pages        | Signed in     | API                           |
+| `/status/:slug`      | Public status page  | Anyone        | API                           |
 
 ## Source layout
 
@@ -58,7 +57,6 @@ src/
 ├── hooks/              # use-auth, use-theme, ...
 ├── services/           # Axios instance (JWT + refresh-on-401), API calls, session storage
 ├── types/              # TypeScript types mirroring backend models
-├── data/               # Temporary sample data
 └── lib/                # Utilities (error messages, formatting)
 ```
 
