@@ -11,6 +11,7 @@ namespace DataAccess.Configurations
             builder.Property(a => a.Details).HasColumnType("jsonb");
 
             builder.HasIndex(a => new { a.WorkspaceId, a.CreatedAt });
+            builder.HasIndex(a => a.CreatedAt);
 
             builder.HasOne(a => a.Workspace)
                 .WithMany(w => w.AuditLogs)

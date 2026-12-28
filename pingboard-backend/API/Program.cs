@@ -1,3 +1,5 @@
+using API.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using System.Text;
 using API.Hubs;
 using API.Services;
@@ -136,7 +138,12 @@ builder.Services
             }
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(PlatformAdminRequirement.PolicyName, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new PlatformAdminRequirement())));
+builder.Services.AddScoped<IAuthorizationHandler, PlatformAdminHandler>();
+builder.Services.AddScoped<IAdminService, AdminService>();
 
 // Unexpected errors (bugs, database down, ...) become a 500 ProblemDetails response.
 // Expected failures (wrong password, not found, ...) are returned by services as a ServiceResult instead.

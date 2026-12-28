@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Activity, Bell, Building2, CreditCard, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
+import { Activity, Bell, Building2, CreditCard, ShieldCheck, Globe, LayoutDashboard, Rocket, Settings, TriangleAlert, Users } from 'lucide-react'
 
 import WorkspaceSwitcher from '@/components/workspace-switcher'
+import { useAuth } from '@/hooks/use-auth'
 import { useOngoingIncidentCountQuery } from '@/hooks/use-incidents'
 import { useWorkspace } from '@/hooks/use-workspace'
 
@@ -31,6 +32,8 @@ const SECONDARY_LINKS: NavItem[] = [
   { label: 'Workspace settings', to: '/workspace', icon: Building2 },
   { label: 'Account settings', to: '/account', icon: Settings },
 ]
+
+const ADMIN_LINK: NavItem = { label: 'Admin', to: '/admin', icon: ShieldCheck }
 
 // `badge` is a small red count at the end of the row (hidden when it is 0).
 const SidebarLink = ({ item, badge = 0, onNavigate }: { item: NavItem; badge?: number; onNavigate?: () => void }) => (
@@ -61,6 +64,7 @@ const SidebarLink = ({ item, badge = 0, onNavigate }: { item: NavItem; badge?: n
 const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
   const { activeWorkspace } = useWorkspace()
   const ongoingIncidents = useOngoingIncidentCountQuery(activeWorkspace?.id ?? '').data ?? 0
+  const { user } = useAuth()
   const canManage = activeWorkspace?.role === 'Owner' || activeWorkspace?.role === 'Admin'
 
   return (
@@ -77,6 +81,7 @@ const SidebarNav = ({ onNavigate }: { onNavigate?: () => void }) => {
       ))}
 
       <div className="mt-auto flex flex-col gap-1 border-t border-border pt-4">
+        {user?.isPlatformAdmin && <SidebarLink item={ADMIN_LINK} onNavigate={onNavigate} />}
         {SECONDARY_LINKS.filter((item) => !item.managersOnly || canManage).map((item) => (
           <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}

@@ -15,6 +15,7 @@ namespace API.Utilities
                 Email = user.Email!,
                 FullName = user.FullName!,
                 EmailVerified = user.EmailVerified,
+                IsPlatformAdmin = user.IsPlatformAdmin,
                 CreatedAt = user.CreatedAt
             };
         }

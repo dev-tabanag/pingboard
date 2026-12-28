@@ -79,6 +79,11 @@ namespace API.Services
                 return ServiceResult<AuthResponseModel>.Fail(ServiceError.Unauthorized("Invalid email or password."));
             }
 
+            if (user.IsSuspended)
+            {
+                return ServiceResult<AuthResponseModel>.Fail(ServiceError.Forbidden("This account has been suspended."));
+            }
+
             var response = IssueTokens(user, UtcNow());
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -107,6 +112,11 @@ namespace API.Services
             if (storedToken.ExpiresAt <= now)
             {
                 return ServiceResult<AuthResponseModel>.Fail(ServiceError.Unauthorized("The refresh token has expired. Please log in again."));
+            }
+
+            if (storedToken.User!.IsSuspended)
+            {
+                return ServiceResult<AuthResponseModel>.Fail(ServiceError.Forbidden("This account has been suspended."));
             }
 
             // Rotation: the old token is retired and a new one is issued, saved in a single step.

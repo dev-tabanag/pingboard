@@ -1,5 +1,6 @@
 ﻿import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
+import AdminRoute from '@/components/admin-route'
 import AppLayout from '@/components/app-layout'
 import GuestRoute from '@/components/guest-route'
 import { LiveUpdatesProvider } from '@/components/live-updates-provider'
@@ -9,6 +10,13 @@ import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import AccountPage from '@/pages/AccountPage'
 import AlertsPage from '@/pages/AlertsPage'
+import AdminAuditPage from '@/pages/admin/AdminAuditPage'
+import AdminHealthPage from '@/pages/admin/AdminHealthPage'
+import AdminLayout from '@/pages/admin/AdminLayout'
+import AdminOverviewPage from '@/pages/admin/AdminOverviewPage'
+import AdminPlansPage from '@/pages/admin/AdminPlansPage'
+import AdminUsersPage from '@/pages/admin/AdminUsersPage'
+import AdminWorkspacesPage from '@/pages/admin/AdminWorkspacesPage'
 import BillingPage from '@/pages/BillingPage'
 import CreateWorkspacePage from '@/pages/CreateWorkspacePage'
 import DashboardPage from '@/pages/DashboardPage'
@@ -55,6 +63,18 @@ const App = () => {
           }
         >
           <Route path="/account" element={<AccountPage />} />
+
+          {/* The owner's back-office: platform admins only */}
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="workspaces" element={<AdminWorkspacesPage />} />
+              <Route path="plans" element={<AdminPlansPage />} />
+              <Route path="health" element={<AdminHealthPage />} />
+              <Route path="audit" element={<AdminAuditPage />} />
+            </Route>
+          </Route>
 
           {/* Pages that show workspace data: a user without a workspace is sent to create one first */}
           <Route element={<RequireWorkspace />}>

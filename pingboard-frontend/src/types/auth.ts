@@ -5,6 +5,8 @@ export type User = {
   email: string
   fullName: string
   emailVerified: boolean
+  // True for the owner of the whole application: shows the admin area.
+  isPlatformAdmin: boolean
   createdAt: string
 }
 
