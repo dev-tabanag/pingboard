@@ -306,3 +306,6 @@ Run from repo root:
 - The admin area is its own shell in the web app (`components/admin/admin-shell.tsx`): own sidebar, no workspace switcher or customer pages, lazy-loaded so customers never download it. Routes `/admin`, `/admin/users|workspaces|incidents|plans|health|audit`, behind `AdminRoute` (super admins only).
 - `GET /api/admin/overview` now also returns `signupsByDay` / `incidentsByDay` (30 days, zero days filled), `checksByDay` (14 days, from `MonitorDailyStats`), `recentUsers`, `recentIncidents`, `suspendedUsers`, `activeUsersLast7Days` (people with a refresh token created in 7 days) and `incidentsLast24Hours`. `AdminUserModel.LastActiveAt` is the newest refresh token of the user.
 - `GET /api/admin/incidents?status=All|Ongoing|Resolved&limit&offset`: incidents of every workspace with monitor, workspace, error and times.
+
+## Admin two-factor (removed)
+- Step 16 added an authenticator-app second sign-in and an admin-only token audience. It was removed again: super admins just sign in normally. The `AddAdminTotp` migration stays in history and `RemoveAdminTotp` drops its columns.
