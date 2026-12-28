@@ -35,6 +35,18 @@ namespace DataAccess.Entities
 
         public int ExpectedStatusCode { get; set; }
 
+        // When set, the page must contain this text (case-insensitive) for the check to pass.
+        [MaxLength(200)]
+        public string? ExpectedKeyword { get; set; }
+
+        // When set (https only), the check fails once the SSL certificate expires within this many days.
+        public int? SslExpiryWarnDays { get; set; }
+
+        // What the last certificate probe found, and when. The certificate is probed every few hours, not on every check.
+        public DateTime? SslExpiresAt { get; set; }
+
+        public DateTime? SslCheckedAt { get; set; }
+
         public int IntervalSeconds { get; set; }
 
         public int TimeoutSeconds { get; set; }

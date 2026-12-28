@@ -32,6 +32,14 @@ namespace API.Models
 
         public bool FollowRedirects { get; set; } = true;
 
+        // Optional: the page must contain this text. Not with the HEAD method (it has no body).
+        [MaxLength(200)]
+        public string? ExpectedKeyword { get; set; }
+
+        // Optional, https only: fail the check when the SSL certificate expires within this many days.
+        [Range(1, 90)]
+        public int? SslExpiryWarnDays { get; set; }
+
         // Optional header name/value pairs sent with each check.
         public Dictionary<string, string>? RequestHeaders { get; set; }
 

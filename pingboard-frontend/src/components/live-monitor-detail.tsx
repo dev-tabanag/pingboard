@@ -12,7 +12,7 @@ import { useIncidentsQuery } from '@/hooks/use-incidents'
 import { useMonitorChecksQuery, useMonitorStatsQuery, useMonitorsQuery } from '@/hooks/use-monitors'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { getErrorMessage } from '@/lib/api-error'
-import { formatDuration, formatInterval, formatResponseTime, formatTimeAgo, formatUptime } from '@/lib/format'
+import { formatDate, formatDuration, formatInterval, formatResponseTime, formatTimeAgo, formatUptime } from '@/lib/format'
 import { CHECK_ERROR_LABELS } from '@/types/incident'
 import type { MonitorStatus } from '@/types/monitor'
 import { STATS_RANGES, type StatsRange } from '@/types/stats'
@@ -297,6 +297,21 @@ const LiveMonitorDetail = () => {
             <dt className="text-muted-foreground">Follow redirects</dt>
             <dd className="font-medium">{monitor.followRedirects ? 'Yes' : 'No'}</dd>
           </div>
+          {monitor.expectedKeyword && (
+            <div className="flex justify-between gap-4 py-2.5">
+              <dt className="text-muted-foreground">Page must contain</dt>
+              <dd className="break-all text-right font-medium">{monitor.expectedKeyword}</dd>
+            </div>
+          )}
+          {monitor.sslExpiryWarnDays !== null && (
+            <div className="flex justify-between gap-4 py-2.5">
+              <dt className="text-muted-foreground">SSL certificate</dt>
+              <dd className="text-right font-medium">
+                {monitor.sslExpiresAt ? `Expires ${formatDate(monitor.sslExpiresAt)}` : 'Not read yet'}
+                <span className="block text-xs font-normal text-muted-foreground">Warns {monitor.sslExpiryWarnDays} days before</span>
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
     </div>

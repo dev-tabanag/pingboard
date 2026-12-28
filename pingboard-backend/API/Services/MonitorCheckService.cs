@@ -98,6 +98,13 @@ namespace API.Services
 
             monitor.LastCheckedAt = now;
 
+            // The certificate is only probed now and then; when it was, remember what it said.
+            if (outcome.SslCheckedAt is not null)
+            {
+                monitor.SslExpiresAt = outcome.SslExpiresAt;
+                monitor.SslCheckedAt = outcome.SslCheckedAt;
+            }
+
             if (outcome.IsUp)
             {
                 monitor.ConsecutiveFailures = 0;

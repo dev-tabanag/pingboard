@@ -2,7 +2,7 @@ import type { CheckErrorType, CheckResult } from '@/types/monitor'
 
 export type DeploySource = 'Push' | 'DeploymentStatus'
 
-export type ErrorType = 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus'
+export type ErrorType = 'Dns' | 'Timeout' | 'Ssl' | 'ConnectionRefused' | 'UnexpectedStatus' | 'KeywordMissing' | 'CertificateExpiring' | 'Blocked' | 'Other'
 
 // ---- What the incidents API returns (pingboard-backend/API/Models/IncidentResponseModel and friends).
 
@@ -60,4 +60,6 @@ export const CHECK_ERROR_LABELS: Record<CheckErrorType, string> = {
   UnexpectedStatus: 'Unexpected status',
   Blocked: 'Blocked address',
   Other: 'Other error',
+  KeywordMissing: 'Text missing',
+  CertificateExpiring: 'Certificate expiring',
 }

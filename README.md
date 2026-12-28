@@ -49,6 +49,11 @@ pingboard/
 | Discord and webhook alerts (SSRF-guarded, with a Test button) | Done, connected to the API            |
 | Billing (Stripe Checkout + portal, webhook keeps the plan in sync) | Done, needs Stripe test keys     |
 | Platform admin back-office: overview, users (suspend), workspaces (plan override), plans, system health, audit log | Done, connected to the API |
+| Admin tables: server-side sorting, search, filters, page sizes, CSV export, state kept in the URL; user detail page and super admin grant/revoke | Done, connected to the API |
+| Demo billing (fake test checkout), invoices and a 14-day Pro trial, for when Stripe is not available | Done, connected to the API |
+| Slack alerts, quiet hours and maintenance windows | Done, connected to the API |
+| Monitor text check (keyword) and SSL certificate expiry warning | Done, connected to the API |
+| Backend unit tests (`dotnet test pingboard-backend/API.Tests`) | Done, 85 tests |
 
 ## Quick start
 

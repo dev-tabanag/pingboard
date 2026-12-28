@@ -325,6 +325,16 @@ namespace API.Services
                 return ServiceError.BadRequest("A request body can only be sent with the POST method.");
             }
 
+            if (!string.IsNullOrWhiteSpace(request.ExpectedKeyword) && request.Method == MonitorHttpMethod.Head)
+            {
+                return ServiceError.BadRequest("A HEAD request has no page to search. Use GET or POST to look for text.");
+            }
+
+            if (request.SslExpiryWarnDays is not null && !request.Url.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return ServiceError.BadRequest("The SSL certificate warning is only for https addresses.");
+            }
+
             var headerError = MonitorInputValidator.ValidateHeaders(request.RequestHeaders);
             return headerError is null ? null : ServiceError.BadRequest(headerError);
         }
@@ -332,8 +342,18 @@ namespace API.Services
         // Copies the editable fields. The URL is stored in its trimmed form.
         private static void Apply(UptimeMonitor monitor, MonitorRequestModel request)
         {
+            // A different address or warning period means the stored certificate date no longer applies.
+            var certificateStale = monitor.Url != request.Url.Trim() || monitor.SslExpiryWarnDays != request.SslExpiryWarnDays;
+            if (certificateStale)
+            {
+                monitor.SslExpiresAt = null;
+                monitor.SslCheckedAt = null;
+            }
+
             monitor.Name = request.Name.Trim();
             monitor.Url = request.Url.Trim();
+            monitor.ExpectedKeyword = string.IsNullOrWhiteSpace(request.ExpectedKeyword) ? null : request.ExpectedKeyword.Trim();
+            monitor.SslExpiryWarnDays = request.SslExpiryWarnDays;
             monitor.Method = request.Method;
             monitor.ExpectedStatusCode = request.ExpectedStatusCode;
             monitor.IntervalSeconds = request.IntervalSeconds;
@@ -358,6 +378,9 @@ namespace API.Services
                 IntervalSeconds = monitor.IntervalSeconds,
                 TimeoutSeconds = monitor.TimeoutSeconds,
                 FollowRedirects = monitor.FollowRedirects,
+                ExpectedKeyword = monitor.ExpectedKeyword,
+                SslExpiryWarnDays = monitor.SslExpiryWarnDays,
+                SslExpiresAt = monitor.SslExpiryWarnDays is null ? null : monitor.SslExpiresAt,
                 RequestHeaders = includeSecrets && monitor.RequestHeaders is not null
                     ? JsonSerializer.Deserialize<Dictionary<string, string>>(monitor.RequestHeaders)
                     : null,
